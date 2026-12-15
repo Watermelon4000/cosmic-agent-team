@@ -122,6 +122,9 @@
     .tree-node.is-dimmed { opacity: 0.24; }
     .tree-edge { transition: opacity 200ms ease; }
     .tree-edge.is-dimmed { opacity: 0.1 !important; }
+    .tree-edge.is-highlighted { opacity: 0.92 !important; }
+    .tree-edge-glow.is-highlighted { opacity: 0.28 !important; }
+    .node-label-group { transition: opacity 180ms ease; }
     #tech-tree-svg.is-panning { cursor: grabbing; }
 
     .glass-bar {
@@ -408,6 +411,12 @@
           title="切换节能静态模式（静止 0% GPU，点击归档或拖拽时自动 60fps 爆发）"
         >✦ 动态</button>
         <button
+          id="btn-galaxy-birth"
+          type="button"
+          class="glass-pill rounded-full px-2.5 py-1 text-[11px] sm:text-xs font-medium text-sky-200 border-sky-400/40 hover:border-sky-300/75 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+          title="重播行星从背景螺旋星系诞生的弧线动画"
+        >✦ 星系诞生</button>
+        <button
           id="btn-demo-absorb"
           type="button"
           class="hidden glass-pill rounded-full px-2.5 py-1 text-[11px] sm:text-xs font-medium text-emerald-200 border-emerald-400/45 hover:border-emerald-300/75 transition-colors cursor-pointer whitespace-nowrap"
@@ -643,8 +652,51 @@
     let BOARD_DATA = /*__BOARD_DATA_START__*/{"title": "", "updatedAt": "--", "updated_at": "--", "hash": "", "counts": {"total": 0, "blocked": 0, "running": 0, "active": 0, "queued": 0, "waiting": 0, "ready_archive": 0, "archived": 0, "done_total": 0, "done": 0}, "archiveStoreExists": false, "archivedIds": [], "repos": {}, "ota": null, "tasks": [], "nodes": [], "edges": []}/*__BOARD_DATA_END__*/;
     window.__COSMOS_LIVE_MODE__ = /*__COSMOS_LIVE_MODE_START__*/false/*__COSMOS_LIVE_MODE_END__*/;
 
+    // Shared background spiral galaxy anchors (normalized screen coords shared by WebGL, Canvas2D & Galaxy-Emergence Birth Engine)
+    const BACKGROUND_GALAXIES = [
+      {
+        id: 'galaxy-nw',
+        gx: 0.13,
+        gy: 0.23,
+        radiusFrac: 0.095,
+        tilt: 0.44,
+        baseRot: 0.46,
+        rotSpeed: 0.032,
+        pulsePhase: 0.4,
+        coreCol: [1.0, 0.90, 0.74],
+        armCol: [0.42, 0.72, 1.0],
+        accentRgb: [125, 211, 252],
+      },
+      {
+        id: 'galaxy-se',
+        gx: 0.86,
+        gy: 0.77,
+        radiusFrac: 0.088,
+        tilt: 0.39,
+        baseRot: -0.62,
+        rotSpeed: -0.028,
+        pulsePhase: 2.3,
+        coreCol: [1.0, 0.86, 0.78],
+        armCol: [0.74, 0.50, 0.98],
+        accentRgb: [192, 132, 252],
+      },
+      {
+        id: 'galaxy-ne',
+        gx: 0.87,
+        gy: 0.21,
+        radiusFrac: 0.076,
+        tilt: 0.42,
+        baseRot: 1.12,
+        rotSpeed: 0.038,
+        pulsePhase: 4.1,
+        coreCol: [1.0, 0.92, 0.76],
+        armCol: [0.24, 0.82, 0.86],
+        accentRgb: [94, 234, 212],
+      },
+    ];
+
     // =========================================================================
-    // 1. OPEN-SOURCE WEBGL / GLSL COSMIC ENGINE (BAKED FBO + SCISSOR + LOW-POWER)
+    // 1. OPEN-SOURCE WEBGL / GLSL COSMIC ENGINE (BAKED FBO + LIVING DRIFT + SCISSOR + LOW-POWER)
     //    - Ashima Arts / Stefan Gustavson webgl-noise (MIT)
     //    - wwwtyro/space-3d & space-scene-2d architecture (Unlicense)
     //    - Hue-Jhan/Black-Hole-Simulator & oseiskar/black-hole (MIT)
@@ -766,20 +818,6 @@
         return col * (core + halo + spikes);
       }
 
-      vec3 spiralGalaxy(vec2 uv, vec2 center, float radius, float tilt, float rot, vec3 coreCol, vec3 armCol) {
-        vec2 p = (uv - center) / radius;
-        float c = cos(rot), s = sin(rot);
-        p = mat2(c, -s, s, c) * p;
-        p.y /= tilt;
-        float r = length(p);
-        if (r > 1.8) return vec3(0.0);
-        float ang = atan(p.y, p.x);
-        float spiral = 0.5 + 0.5 * cos(2.0 * ang - 6.5 * log(max(r, 0.03)));
-        float disk = exp(-r * 2.8) * (0.35 + 0.65 * pow(spiral, 1.8));
-        float bulge = exp(-r * r * 18.0);
-        return coreCol * bulge * 0.76 + armCol * disk * 0.36;
-      }
-
       void main() {
         float aspect = u_res.x / max(u_res.y, 1.0);
         vec2 uv = v_uv * 0.5 + 0.5;
@@ -814,9 +852,6 @@
 
           float density = (0.28 + 0.72 * mwBand) * gas + wisps * 0.18 * mwBand;
           col = col * exp(-dustRift * 0.78) + nebCol * density * 0.44 * (1.0 - dustRift * 0.65);
-
-          col += spiralGalaxy(p, vec2(-0.46 * aspect * 0.78, 0.30), 0.125, 0.40, 0.52, vec3(1.0, 0.88, 0.74), vec3(0.45, 0.68, 1.0));
-          col += spiralGalaxy(p, vec2(0.44 * aspect * 0.78, -0.32), 0.095, 0.35, -0.68, vec3(1.0, 0.84, 0.78), vec3(0.70, 0.52, 0.96));
         }
 
         col += starLayer(p, 22.0, 1.0) * 0.45;
@@ -827,13 +862,106 @@
       }
     `;
 
-    // Ultra-cheap 1-tap cached backdrop blit (saves >70% GPU fragment work every frame!)
+    // Pass 1A: Ultra-cheap 1-tap cached backdrop blit + slow UV parallax drift + ~45s cosmic breathing (±6%)
     const FRAG_BLIT = `
       precision mediump float;
       varying vec2 v_uv;
       uniform sampler2D u_tex;
+      uniform float u_time;
+      uniform vec2 u_drift;
       void main() {
-        gl_FragColor = texture2D(u_tex, v_uv * 0.5 + 0.5);
+        vec2 baseUv = v_uv * 0.5 + 0.5;
+        // Slight 6.5% overscan keeps smooth UV drift + pointer parallax strictly inside [0.002, 0.998] with zero edge clamping
+        vec2 sampleUv = clamp((baseUv - 0.5) * 0.935 + 0.5 + u_drift, 0.002, 0.998);
+        vec3 col = texture2D(u_tex, sampleUv).rgb;
+        // Gentle ~45s cosmic breathing luminosity & subtle hue shift (±6%)
+        float phase = u_time * 0.139626;
+        float breathe = 1.0 + 0.055 * sin(phase);
+        vec3 hueShift = vec3(
+          1.0 + 0.042 * sin(phase + 0.35),
+          1.0 + 0.024 * sin(phase + 2.45),
+          1.0 + 0.048 * sin(phase + 4.55)
+        );
+        gl_FragColor = vec4(col * breathe * hueShift, 1.0);
+      }
+    `;
+
+    // Pass 1B: Live Rotating Distant Spiral Galaxies (Analytic, Zero-Noise, Tight Scissored Additive Quads)
+    const FRAG_GALAXY = `
+      precision mediump float;
+      varying vec2 v_uv;
+      uniform float u_time;
+      uniform float u_tilt;
+      uniform float u_rot;
+      uniform float u_flare;
+      uniform float u_intensity;
+      uniform vec3 u_coreCol;
+      uniform vec3 u_armCol;
+
+      void main() {
+        float edgeDist = length(v_uv);
+        float quadFade = 1.0 - smoothstep(0.76, 0.995, edgeDist);
+        if (quadFade <= 0.001) discard;
+
+        float c = cos(u_rot), s = sin(u_rot);
+        vec2 p = mat2(c, -s, s, c) * v_uv;
+        p.y /= max(u_tilt, 0.24);
+
+        float r = length(p) * 1.62;
+        if (r > 1.9) discard;
+
+        float ang = atan(p.y, p.x);
+        float logR = log(max(r, 0.032));
+        float arm2 = 0.5 + 0.5 * cos(2.0 * ang - 6.2 * logR);
+        float arm4 = 0.5 + 0.5 * cos(4.0 * ang - 9.2 * logR + 0.65);
+        float spiral = pow(arm2, 1.8) * 0.78 + pow(arm4, 2.3) * 0.22;
+
+        float pulse = 1.0 + 0.14 * sin(u_time * 0.85 + u_rot * 1.7);
+        float disk = exp(-r * 2.45) * (0.28 + 0.72 * spiral);
+        float innerRing = exp(-pow(r - 0.34, 2.0) * 16.0) * (0.35 + 0.65 * arm2);
+        float bulge = exp(-r * r * 14.0) * pulse;
+
+        // Luminous emergence core flare + subtle diffraction spikes
+        float flareHalo = u_flare * exp(-r * 2.9) * 1.45;
+        float flareCore = u_flare * exp(-r * r * 24.0) * 2.25;
+        float sx = exp(-abs(v_uv.y) * 24.0) * exp(-abs(v_uv.x) * 3.6);
+        float sy = exp(-abs(v_uv.x) * 24.0) * exp(-abs(v_uv.y) * 3.6);
+        float spikes = u_flare * (sx + sy) * 0.95;
+
+        vec3 col = u_coreCol * (bulge * 0.94 + flareCore + spikes)
+                 + u_armCol * (disk * 0.56 + innerRing * 0.24 + flareHalo * 0.58);
+        col *= quadFade * u_intensity;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // Pass 1C: Rare Deep-Space Shooting Star Streaking Behind Planets (Tight Scissored Additive Quad)
+    const FRAG_METEOR = `
+      precision highp float;
+      varying vec2 v_uv;
+      uniform vec4 u_rect;
+      uniform vec4 u_meteor; // (headX, headY, tailX, tailY) in CSS px
+      uniform float u_flare; // alpha 0..1
+
+      void main() {
+        vec2 px = u_rect.xy + v_uv * u_rect.zw;
+        vec2 head = u_meteor.xy;
+        vec2 tail = u_meteor.zw;
+        vec2 seg = tail - head;
+        float segLen2 = max(dot(seg, seg), 1.0);
+        float t = clamp(dot(px - head, seg) / segLen2, 0.0, 1.0);
+        vec2 closest = head + seg * t;
+        float dist = length(px - closest);
+
+        float taper = pow(1.0 - t, 1.75);
+        float core = exp(-dist * 1.15) * taper;
+        float glow = exp(-dist * 0.34) * taper * 0.42;
+        float headSpark = exp(-length(px - head) * 0.42) * 0.95;
+
+        vec3 col = mix(vec3(0.56, 0.82, 1.0), vec3(1.0, 0.97, 0.90), pow(1.0 - t, 2.5));
+        col = col * (core + glow + headSpark) * u_flare;
+        if (max(col.r, max(col.g, col.b)) < 0.002) discard;
+        gl_FragColor = vec4(col, 1.0);
       }
     `;
 
@@ -964,6 +1092,7 @@
       uniform float u_selected;
       uniform float u_dimmed;
       uniform vec4 u_tidal; // (dirX, dirY, stretchAmount, glowHeat)
+      uniform vec2 u_birth; // (opacity, extraSpinRad)
       ${SNOISE_GLSL}
 
       mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, s,  0.0, 1.0, 0.0,  -s, 0.0, c); }
@@ -974,7 +1103,7 @@
         float spinSpeed = (u_type > 5.5 && u_type < 6.5) ? 0.14
                         : (u_type > 7.5 ? 0.16 : ((u_type > 3.5 && u_type < 4.5) ? 0.08 : 0.11));
         spinSpeed += u_tidal.w * 2.2;
-        vec3 p = rotY(time * spinSpeed + u_seed * 6.283) * n;
+        vec3 p = rotY(time * spinSpeed + u_birth.y + u_seed * 6.283) * n;
 
         vec3 albedo = vec3(0.2);
         vec3 emissive = vec3(0.0);
@@ -1246,7 +1375,11 @@
 
         float quadFade = 1.0 - smoothstep(0.92, 0.998, max(abs(v_uv.x), abs(v_uv.y)));
         float dimMul = mix(1.0, 0.24, u_dimmed);
-        gl_FragColor = vec4(outCol.rgb * quadFade * dimMul, outCol.a * quadFade * dimMul);
+        float birthAlpha = clamp(u_birth.x, 0.0, 1.0);
+        float birthSheen = clamp(1.0 - birthAlpha, 0.0, 1.0) * smoothstep(0.0, 0.35, birthAlpha) * 0.55;
+        outCol.rgb += haloTint * birthSheen * outCol.a;
+        float finalMul = quadFade * dimMul * birthAlpha;
+        gl_FragColor = vec4(outCol.rgb * finalMul, outCol.a * finalMul);
       }
     `;
 
@@ -1297,14 +1430,23 @@
           u_selected: gl.getUniformLocation(p, 'u_selected'),
           u_dimmed: gl.getUniformLocation(p, 'u_dimmed'),
           u_tidal: gl.getUniformLocation(p, 'u_tidal'),
+          u_birth: gl.getUniformLocation(p, 'u_birth'),
+          u_drift: gl.getUniformLocation(p, 'u_drift'),
+          u_rot: gl.getUniformLocation(p, 'u_rot'),
+          u_intensity: gl.getUniformLocation(p, 'u_intensity'),
+          u_coreCol: gl.getUniformLocation(p, 'u_coreCol'),
+          u_armCol: gl.getUniformLocation(p, 'u_armCol'),
+          u_meteor: gl.getUniformLocation(p, 'u_meteor'),
         };
       };
 
       const progBake   = link(FRAG_COSMOS_BAKE);
       const progBlit   = link(FRAG_BLIT);
+      const progGalaxy = link(FRAG_GALAXY);
+      const progMeteor = link(FRAG_METEOR);
       const progBH     = link(FRAG_BLACKHOLE);
       const progPlanet = link(FRAG_PLANET);
-      if (!progBake || !progBlit || !progBH || !progPlanet) return null;
+      if (!progBake || !progBlit || !progGalaxy || !progMeteor || !progBH || !progPlanet) return null;
 
       const quadBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -1358,13 +1500,13 @@
         return true;
       };
 
-      const applyScissorForQuad = (cx, cy, halfPx, cssW, cssH) => {
+      const applyScissorForRect = (cx, cy, halfW, halfH, cssW, cssH) => {
         const sx = canvas.width / Math.max(1, cssW);
         const sy = canvas.height / Math.max(1, cssH);
-        const x0 = Math.max(0, Math.floor((cx - halfPx) * sx) - 2);
-        const x1 = Math.min(canvas.width, Math.ceil((cx + halfPx) * sx) + 2);
-        const topPx = (cy - halfPx) * sy;
-        const botPx = (cy + halfPx) * sy;
+        const x0 = Math.max(0, Math.floor((cx - halfW) * sx) - 2);
+        const x1 = Math.min(canvas.width, Math.ceil((cx + halfW) * sx) + 2);
+        const topPx = (cy - halfH) * sy;
+        const botPx = (cy + halfH) * sy;
         const y0 = Math.max(0, Math.floor(canvas.height - botPx) - 2);
         const y1 = Math.min(canvas.height, Math.ceil(canvas.height - topPx) + 2);
         const sw = Math.max(0, x1 - x0);
@@ -1373,6 +1515,7 @@
         gl.scissor(x0, y0, sw, sh);
         return true;
       };
+      const applyScissorForQuad = (cx, cy, halfPx, cssW, cssH) => applyScissorForRect(cx, cy, halfPx, halfPx, cssW, cssH);
 
       return {
         gl,
@@ -1380,9 +1523,12 @@
         frameCount: 0,
         get backdropBakeCount() { return backdropBakeCount; },
         invalidateBackdrop() { bakedW = 0; bakedH = 0; },
-        renderFrame(cssW, cssH, tSec, showNebula, bhActor, planetActors) {
+        renderFrame(cssW, cssH, tSec, showNebula, bhActor, planetActors, livingBg) {
           if (this.contextLost) return;
           const bakedOk = ensureBackdropBaked(cssW, cssH, showNebula);
+          const bg = livingBg || {};
+          const driftX = bg.driftX || 0;
+          const driftY = bg.driftY || 0;
 
           gl.viewport(0, 0, canvas.width, canvas.height);
           gl.disable(gl.SCISSOR_TEST);
@@ -1395,6 +1541,8 @@
             gl.vertexAttribPointer(progBlit.a_pos, 2, gl.FLOAT, false, 0, 0);
             gl.uniform2f(progBlit.u_res, cssW, cssH);
             gl.uniform4f(progBlit.u_rect, 0, 0, -1, -1);
+            gl.uniform1f(progBlit.u_time, tSec);
+            gl.uniform2f(progBlit.u_drift, driftX, driftY);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, backdropTex);
             gl.uniform1i(progBlit.u_tex, 0);
@@ -1410,10 +1558,58 @@
           }
 
           gl.enable(gl.BLEND);
-          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.enable(gl.SCISSOR_TEST);
 
-          // Tight scissored bounding quad around Gargantua Black Hole (~2.85x radius)
+          // Pass 1B: 3 Live Rotating Distant Spiral Galaxies (additive, ultra-cheap analytic quads behind planets)
+          const galaxyActors = bg.galaxies || [];
+          if (galaxyActors.length) {
+            gl.blendFunc(gl.ONE, gl.ONE);
+            gl.useProgram(progGalaxy.p);
+            gl.enableVertexAttribArray(progGalaxy.a_pos);
+            gl.vertexAttribPointer(progGalaxy.a_pos, 2, gl.FLOAT, false, 0, 0);
+            gl.uniform2f(progGalaxy.u_res, cssW, cssH);
+            gl.uniform1f(progGalaxy.u_time, tSec);
+            const gIntensity = showNebula ? 1.0 : 0.38;
+            for (const g of galaxyActors) {
+              if (!applyScissorForQuad(g.cx, g.cy, g.halfPx, cssW, cssH)) continue;
+              gl.uniform4f(progGalaxy.u_rect, g.cx, g.cy, g.halfPx, g.halfPx);
+              gl.uniform1f(progGalaxy.u_tilt, g.tilt);
+              gl.uniform1f(progGalaxy.u_rot, g.rot);
+              gl.uniform1f(progGalaxy.u_flare, g.flare || 0.0);
+              gl.uniform1f(progGalaxy.u_intensity, gIntensity);
+              gl.uniform3f(progGalaxy.u_coreCol, g.coreCol[0], g.coreCol[1], g.coreCol[2]);
+              gl.uniform3f(progGalaxy.u_armCol, g.armCol[0], g.armCol[1], g.armCol[2]);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+          }
+
+          // Pass 1C: Occasional Subtle Deep-Space Shooting Star Streaking Behind Planets
+          const meteor = bg.meteor || null;
+          if (meteor && meteor.alpha > 0.005) {
+            const minX = Math.min(meteor.hx, meteor.tx) - 18;
+            const maxX = Math.max(meteor.hx, meteor.tx) + 18;
+            const minY = Math.min(meteor.hy, meteor.ty) - 18;
+            const maxY = Math.max(meteor.hy, meteor.ty) + 18;
+            const mcx = (minX + maxX) * 0.5;
+            const mcy = (minY + maxY) * 0.5;
+            const mhw = Math.max(8, (maxX - minX) * 0.5);
+            const mhh = Math.max(8, (maxY - minY) * 0.5);
+            if (applyScissorForRect(mcx, mcy, mhw, mhh, cssW, cssH)) {
+              gl.blendFunc(gl.ONE, gl.ONE);
+              gl.useProgram(progMeteor.p);
+              gl.enableVertexAttribArray(progMeteor.a_pos);
+              gl.vertexAttribPointer(progMeteor.a_pos, 2, gl.FLOAT, false, 0, 0);
+              gl.uniform2f(progMeteor.u_res, cssW, cssH);
+              gl.uniform4f(progMeteor.u_rect, mcx, mcy, mhw, mhh);
+              gl.uniform4f(progMeteor.u_meteor, meteor.hx, meteor.hy, meteor.tx, meteor.ty);
+              gl.uniform1f(progMeteor.u_flare, meteor.alpha);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+          }
+
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+          // Pass 2: Tight scissored bounding quad around Gargantua Black Hole (~2.85x radius)
           if (bhActor && applyScissorForQuad(bhActor.cx, bhActor.cy, bhActor.halfPx, cssW, cssH)) {
             gl.useProgram(progBH.p);
             gl.enableVertexAttribArray(progBH.a_pos);
@@ -1427,6 +1623,7 @@
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
 
+          // Pass 3: 3D Rotating Planets
           if (planetActors && planetActors.length) {
             gl.useProgram(progPlanet.p);
             gl.enableVertexAttribArray(progPlanet.a_pos);
@@ -1442,6 +1639,8 @@
               gl.uniform1f(progPlanet.u_dimmed, pl.dimmed ? 1.0 : 0.0);
               const td = pl.tidal || [1, 0, 0, 0];
               gl.uniform4f(progPlanet.u_tidal, td[0], td[1], td[2], td[3]);
+              const br = pl.birth || [1.0, 0.0];
+              gl.uniform2f(progPlanet.u_birth, br[0], br[1]);
               gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             }
           }
@@ -1482,6 +1681,8 @@
       webgl: null,
       usingWebGL: false,
       startMs: performance.now(),
+      simTimeSec: 0,
+      lastSimMs: performance.now(),
       lastFrameAt: 0,
       rafId: null,
       burstUntilMs: performance.now() + 650,
@@ -1494,7 +1695,190 @@
       staticCanvas: null,
       staticShowNebula: null,
       midStars: [],
+      // Living deep-space drift, pointer parallax (±6px), galaxy flares & rare shooting star
+      pointerTargetX: 0,
+      pointerTargetY: 0,
+      pointerCurX: 0,
+      pointerCurY: 0,
+      galaxyFlares: BACKGROUND_GALAXIES.map(() => 0),
+      galaxyFlarePulses: BACKGROUND_GALAXIES.map(() => null),
+      activeMeteor: null,
+      nextMeteorSimSec: 9.0,
+      meteorCount: 0,
     };
+
+    function prefersReducedMotion() {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function getGalaxyScreenPos(idx) {
+      const g = BACKGROUND_GALAXIES[idx % BACKGROUND_GALAXIES.length];
+      const w = skyState.width || window.innerWidth || 1280;
+      const h = skyState.height || window.innerHeight || 860;
+      const px = skyState.pointerCurX * 6.0;
+      const py = skyState.pointerCurY * 6.0;
+      const halfPx = Math.max(58, Math.min(132, Math.min(w, h) * g.radiusFrac * 1.55));
+      return {
+        idx: idx % BACKGROUND_GALAXIES.length,
+        id: g.id,
+        gx: g.gx,
+        gy: g.gy,
+        x: g.gx * w + px,
+        y: g.gy * h + py,
+        halfPx,
+        tilt: g.tilt,
+        rot: g.baseRot + skyState.simTimeSec * g.rotSpeed,
+        flare: skyState.galaxyFlares[idx % BACKGROUND_GALAXIES.length] || 0,
+        coreCol: g.coreCol,
+        armCol: g.armCol,
+        accentRgb: g.accentRgb,
+      };
+    }
+
+    function triggerGalaxyCoreFlare(galaxyIdx, nowMs) {
+      const idx = ((galaxyIdx % BACKGROUND_GALAXIES.length) + BACKGROUND_GALAXIES.length) % BACKGROUND_GALAXIES.length;
+      skyState.galaxyFlarePulses[idx] = { startMs: nowMs, dur: 960 };
+      const g = getGalaxyScreenPos(idx);
+      if (typeof transientFx !== 'undefined') {
+        transientFx.push({
+          kind: 'galaxy-bloom',
+          x: g.x,
+          y: g.y,
+          r0: 10,
+          r1: Math.max(46, g.halfPx * 0.85),
+          startMs: nowMs,
+          dur: 720,
+          color: g.accentRgb,
+        });
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+          const spd = 20 + Math.random() * 44;
+          transientFx.push({
+            kind: 'spark',
+            x: g.x,
+            y: g.y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            size: 1.2 + Math.random() * 1.5,
+            color: i % 2 === 0 ? [255, 246, 218] : g.accentRgb,
+            startMs: nowMs,
+            dur: 460 + Math.random() * 220,
+          });
+        }
+      }
+    }
+
+    function computeLivingBackdropState(nowMs, advanceSim) {
+      const dt = Math.max(0, Math.min(0.1, (nowMs - skyState.lastSimMs) * 0.001));
+      skyState.lastSimMs = nowMs;
+
+      if (advanceSim && !skyState.powerSaveMode) {
+        skyState.simTimeSec += dt;
+        // Soft eased pointer parallax (±6px max)
+        const lerp = Math.min(1, dt * 4.5 + 0.04);
+        skyState.pointerCurX += (skyState.pointerTargetX - skyState.pointerCurX) * lerp;
+        skyState.pointerCurY += (skyState.pointerTargetY - skyState.pointerCurY) * lerp;
+      }
+
+      const t = skyState.simTimeSec;
+      const w = Math.max(1, skyState.width || window.innerWidth || 1280);
+      const h = Math.max(1, skyState.height || window.innerHeight || 860);
+
+      // Ultra-slow smooth UV parallax drift (~0.0035-0.0045 UV/s peak) + ±6px pointer parallax
+      const cosmicDriftX = Math.sin(t * 0.16) * 0.022;
+      const cosmicDriftY = Math.cos(t * 0.13) * 0.017;
+      const ptrUvX = (skyState.pointerCurX * 6.0) / w;
+      const ptrUvY = -(skyState.pointerCurY * 6.0) / h;
+      const driftX = cosmicDriftX + ptrUvX;
+      const driftY = cosmicDriftY + ptrUvY;
+
+      // Update galaxy emergence core flares (0..1)
+      for (let i = 0; i < BACKGROUND_GALAXIES.length; i++) {
+        const pulse = skyState.galaxyFlarePulses[i];
+        if (pulse && nowMs < pulse.startMs + pulse.dur) {
+          const p = Math.max(0, (nowMs - pulse.startMs) / pulse.dur);
+          skyState.galaxyFlares[i] = p < 0.16
+            ? (p / 0.16)
+            : Math.pow(Math.max(0, 1 - (p - 0.16) / 0.84), 1.75);
+        } else {
+          skyState.galaxyFlares[i] = 0;
+          skyState.galaxyFlarePulses[i] = null;
+        }
+      }
+
+      // Occasional deep-space shooting star every ~12-22s (runs behind planets!)
+      if (advanceSim && !skyState.powerSaveMode && !prefersReducedMotion()) {
+        if (!skyState.activeMeteor && t >= skyState.nextMeteorSimSec) {
+          const fromLeft = (skyState.meteorCount % 2) === 0;
+          const sx = fromLeft ? w * (0.08 + Math.random() * 0.30) : w * (0.62 + Math.random() * 0.30);
+          const sy = h * (0.08 + Math.random() * 0.32);
+          const angle = fromLeft ? (0.34 + Math.random() * 0.24) : (Math.PI - 0.34 - Math.random() * 0.24);
+          const dist = Math.min(w, h) * (0.34 + Math.random() * 0.20);
+          skyState.activeMeteor = {
+            startSim: t,
+            dur: 0.85 + Math.random() * 0.25,
+            sx,
+            sy,
+            ex: sx + Math.cos(angle) * dist,
+            ey: sy + Math.sin(angle) * dist,
+            tailFrac: 0.26,
+          };
+          skyState.meteorCount++;
+          skyState.nextMeteorSimSec = t + 12.0 + Math.random() * 10.0;
+        }
+        if (skyState.activeMeteor && (t - skyState.activeMeteor.startSim) >= skyState.activeMeteor.dur) {
+          skyState.activeMeteor = null;
+        }
+      }
+
+      let meteorRender = null;
+      if (skyState.activeMeteor) {
+        const m = skyState.activeMeteor;
+        const p = Math.max(0, Math.min(1, (t - m.startSim) / m.dur));
+        const headP = 1 - Math.pow(1 - p, 1.45);
+        const tailP = Math.max(0, headP - m.tailFrac);
+        const alpha = Math.sin(p * Math.PI) * 0.76;
+        meteorRender = {
+          hx: m.sx + (m.ex - m.sx) * headP,
+          hy: m.sy + (m.ey - m.sy) * headP,
+          tx: m.sx + (m.ex - m.sx) * tailP,
+          ty: m.sy + (m.ey - m.sy) * tailP,
+          alpha,
+        };
+      }
+
+      const galaxies = BACKGROUND_GALAXIES.map((_g, idx) => {
+        const pos = getGalaxyScreenPos(idx);
+        return {
+          ...pos,
+          cx: pos.x,
+          cy: pos.y,
+        };
+      });
+
+      const breathe = 1.0 + 0.055 * Math.sin(t * 0.139626);
+      window.__COSMOS_LIVING__ = {
+        simTimeSec: Number(t.toFixed(4)),
+        driftX: Number(driftX.toFixed(5)),
+        driftY: Number(driftY.toFixed(5)),
+        breathe: Number(breathe.toFixed(5)),
+        pointerParallaxX: Number((skyState.pointerCurX * 6.0).toFixed(2)),
+        pointerParallaxY: Number((skyState.pointerCurY * 6.0).toFixed(2)),
+        galaxies: galaxies.map(g => ({
+          id: g.id,
+          gx: g.gx,
+          gy: g.gy,
+          screenX: Number(g.x.toFixed(1)),
+          screenY: Number(g.y.toFixed(1)),
+          rotationRad: Number(g.rot.toFixed(5)),
+          flare: Number(g.flare.toFixed(3)),
+        })),
+        activeMeteor: Boolean(meteorRender),
+        powerSaveMode: skyState.powerSaveMode,
+      };
+
+      return { driftX, driftY, galaxies, meteor: meteorRender };
+    }
 
     function rebuildStaticFallback2D() {
       const { width: w, height: h, dpr, showNebula } = skyState;
@@ -1555,7 +1939,7 @@
       skyState.staticShowNebula = showNebula;
     }
 
-    function drawFallback2D(nowMs) {
+    function drawFallback2D(nowMs, livingBg) {
       const canvas = document.getElementById('sky-canvas');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -1566,8 +1950,49 @@
         rebuildStaticFallback2D();
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.drawImage(skyState.staticCanvas, 0, 0, w, h);
-      const tSec = nowMs * 0.001;
+      const bg = livingBg || {};
+      const ox = (bg.driftX || 0) * w * 0.55;
+      const oy = -(bg.driftY || 0) * h * 0.55;
+      ctx.drawImage(skyState.staticCanvas, -w * 0.03 + ox, -h * 0.03 + oy, w * 1.06, h * 1.06);
+      const tSec = skyState.simTimeSec;
+
+      // Render 3 slowly rotating spiral galaxies in Canvas2D fallback
+      const gList = bg.galaxies || [];
+      if (gList.length) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const g of gList) {
+          ctx.save();
+          ctx.translate(g.cx, g.cy);
+          ctx.rotate(g.rot);
+          ctx.scale(1, g.tilt);
+          const r = g.halfPx * 0.72;
+          const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, r);
+          const f = g.flare || 0;
+          grad.addColorStop(0, `rgba(255,244,218,${Math.min(1, 0.78 + f * 0.35).toFixed(3)})`);
+          grad.addColorStop(0.32, `rgba(${g.accentRgb[0]},${g.accentRgb[1]},${g.accentRgb[2]},${(0.34 + f * 0.38).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${g.accentRgb[0]},${g.accentRgb[1]},${g.accentRgb[2]},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (bg.meteor && bg.meteor.alpha > 0.01) {
+          const m = bg.meteor;
+          const mg = ctx.createLinearGradient(m.hx, m.hy, m.tx, m.ty);
+          mg.addColorStop(0, `rgba(255,250,235,${m.alpha.toFixed(3)})`);
+          mg.addColorStop(1, 'rgba(147,197,253,0)');
+          ctx.strokeStyle = mg;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(m.hx, m.hy);
+          ctx.lineTo(m.tx, m.ty);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       for (const s of skyState.midStars) {
         const tw = 0.6 + 0.4 * Math.sin(tSec * s.speed + s.phase);
         ctx.fillStyle = `rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${(0.75 * tw).toFixed(3)})`;
@@ -1624,9 +2049,12 @@
     const optimisticArchived = new Set();
     const optimisticUnarchived = new Set();
     const absorbingAnims = new Map();     // id -> absorption animation state (~2.1s)
-    const orbitGlides = new Map();        // id -> { fromX, fromY, startMs, dur }
+    const galaxyBirthAnims = new Map();   // id -> galaxy-emergence birth animation (~1.1-1.5s)
+    const orbitGlides = new Map();        // id -> { fromSvgX, fromSvgY, startMs, dur }
     const transientFx = [];               // shockwaves, sparks, completion bursts, floating +1 tags
     const recentlyArchivedAt = new Map(); // id -> ms (deduplicates SSE confirmation)
+    const recentlyUnarchivedAt = new Map(); // id -> ms (distinguishes Black Hole restore vs galaxy birth)
+    let galaxyBirthCompletedCount = 0;
     let prevTaskStateMap = new Map();     // id -> previous effective state
     let prevNodeScreenMap = new Map();    // id -> { cx, cy, r, svgX, svgY }
     let bhFlarePeak = 0;                  // current WebGL Black Hole u_flare (0..1)
@@ -1698,7 +2126,12 @@
     }
 
     function hasActiveAnimations() {
-      return absorbingAnims.size > 0 || orbitGlides.size > 0 || transientFx.length > 0 || performance.now() < bhFlarePulseEndMs;
+      return absorbingAnims.size > 0
+        || galaxyBirthAnims.size > 0
+        || orbitGlides.size > 0
+        || transientFx.length > 0
+        || performance.now() < bhFlarePulseEndMs
+        || skyState.galaxyFlares.some(f => f > 0.005);
     }
 
     function wakeLoop(burstMs = 800) {
@@ -2142,7 +2575,7 @@
 
       // --- Compute Horizontal X Coordinates (Bottom-Up Dependency Alignment -> ZERO Crossing Lines!) ---
       const computedX = new Map();
-      const bandMargin = Math.max(74, Math.round(W * 0.11));
+      const bandMargin = Math.max(84, Math.round(W * 0.115));
       const activeMinGap = activeTasks.length >= 6 ? 114 : 124;
 
       // Band 2 X: Active Mission Belt spread across full 11%-89% horizontal arc
@@ -2671,27 +3104,31 @@
         >
           <g class="node-pos" transform="translate(${x}, ${y})">
             <circle cx="0" cy="0" r="${(r + 9).toFixed(1)}" fill="transparent" />
-            ${orbitAddonHtml}
+            <g class="node-core-group">
+              ${orbitAddonHtml}
 
-            <g class="planet-body webgl-hide-fallback" pointer-events="none">
-              <circle cx="0" cy="0" r="${r}" fill="${fallbackGrad}" />
-              <circle cx="0" cy="0" r="${r}" fill="url(#planet-terminator)" opacity="0.72" />
-              <circle cx="0" cy="0" r="${r}" fill="none" stroke="${rimColor}" stroke-width="${isReady ? 1.8 : 1.2}" opacity="0.88" />
+              <g class="planet-body webgl-hide-fallback" pointer-events="none">
+                <circle cx="0" cy="0" r="${r}" fill="${fallbackGrad}" />
+                <circle cx="0" cy="0" r="${r}" fill="url(#planet-terminator)" opacity="0.72" />
+                <circle cx="0" cy="0" r="${r}" fill="none" stroke="${rimColor}" stroke-width="${isReady ? 1.8 : 1.2}" opacity="0.88" />
+              </g>
+
+              <g class="planet-body">
+                <circle cx="0" cy="0" r="${(r * 0.60).toFixed(1)}" fill="rgba(2, 5, 16, 0.44)" pointer-events="none" />
+                ${isSelected ? `<circle cx="0" cy="0" r="${(r + 3.5).toFixed(1)}" fill="none" stroke="${rimColor}" stroke-width="1.9" opacity="0.92" pointer-events="none" />` : ''}
+                <text
+                  x="0" y="4.3" text-anchor="middle" fill="#ffffff" stroke="rgba(2, 5, 16, 0.95)" stroke-width="3.4" paint-order="stroke"
+                  font-size="${idSize}" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+                >${escHtml(n.id)}</text>
+              </g>
             </g>
 
-            <g class="planet-body">
-              <circle cx="0" cy="0" r="${(r * 0.60).toFixed(1)}" fill="rgba(2, 5, 16, 0.44)" pointer-events="none" />
-              ${isSelected ? `<circle cx="0" cy="0" r="${(r + 3.5).toFixed(1)}" fill="none" stroke="${rimColor}" stroke-width="1.9" opacity="0.92" pointer-events="none" />` : ''}
-              <text
-                x="0" y="4.3" text-anchor="middle" fill="#ffffff" stroke="rgba(2, 5, 16, 0.95)" stroke-width="3.4" paint-order="stroke"
-                font-size="${idSize}" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-              >${escHtml(n.id)}</text>
+            <g class="node-label-group">
+              <text x="0" y="${labelOffsetY.toFixed(1)}" text-anchor="middle" fill="${labelFill}" stroke="rgba(2, 4, 12, 0.96)" stroke-width="4.2" paint-order="stroke" font-size="12.2" font-weight="600">${escHtml(n.label)}</text>
+              ${waitHint ? `
+                <text x="0" y="${(labelOffsetY + 14).toFixed(1)}" text-anchor="middle" fill="rgba(252, 211, 77, 0.88)" stroke="rgba(2, 4, 12, 0.95)" stroke-width="3.2" paint-order="stroke" font-size="9.8" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escHtml(waitHint)}</text>
+              ` : ''}
             </g>
-
-            <text x="0" y="${labelOffsetY.toFixed(1)}" text-anchor="middle" fill="${labelFill}" stroke="rgba(2, 4, 12, 0.96)" stroke-width="4.2" paint-order="stroke" font-size="12.2" font-weight="600">${escHtml(n.label)}</text>
-            ${waitHint ? `
-              <text x="0" y="${(labelOffsetY + 14).toFixed(1)}" text-anchor="middle" fill="rgba(252, 211, 77, 0.88)" stroke="rgba(2, 4, 12, 0.95)" stroke-width="3.2" paint-order="stroke" font-size="9.8" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escHtml(waitHint)}</text>
-            ` : ''}
           </g>
         </g>
       `;
@@ -2726,9 +3163,295 @@
       svg.querySelectorAll('.tree-edge').forEach(el => {
         const f = el.getAttribute('data-from');
         const t = el.getAttribute('data-to');
-        el.classList.toggle('is-dimmed', Boolean(currentFocusSet && !(currentFocusSet.has(f) && currentFocusSet.has(t))));
+        const connected = Boolean(currentFocusSet && currentFocusSet.has(f) && currentFocusSet.has(t));
+        el.classList.toggle('is-dimmed', Boolean(currentFocusSet && !connected));
+        el.classList.toggle('is-highlighted', connected);
       });
       wakeLoop(500);
+    }
+
+    // =========================================================================
+    // 2.6 ZERO-INTERSECTION OBSTACLE-AVOIDING BEZIER EDGE ROUTER
+    //     Hard invariant: No edge A -> B may pass through, graze, or overlap
+    //     ANY non-endpoint visible node C (C != A, C != B) or its label box.
+    // =========================================================================
+    function estimateTextHalfW(text, fontSize = 12.2) {
+      const s = String(text || '');
+      let w = 0;
+      for (let i = 0; i < s.length; i++) {
+        w += s.charCodeAt(i) > 0x2e7f ? fontSize * 0.98 : fontSize * 0.60;
+      }
+      return Math.max(24, w * 0.5);
+    }
+
+    function buildEdgeObstacles(allNodes, excludeA, excludeB) {
+      const obstacles = [];
+      const list = allNodes instanceof Map ? Array.from(allNodes.values()) : (Array.isArray(allNodes) ? allNodes : []);
+      for (const c of list) {
+        if (!c || c.id === excludeA || c.id === excludeB) continue;
+        const obsR = c.isCluster ? Math.max(c.r + 24, c.r * 1.44) : (c.r + 24);
+        let rect;
+        if (c.id === 'SHIP') {
+          const subHalf = c.subLabel ? Math.min(116, Math.max(56, c.subLabel.length * 4.0 + 16)) : 0;
+          const halfW = Math.max(estimateTextHalfW(c.label, 13.5), subHalf);
+          rect = { x0: c.x - halfW - 8, y0: c.y + c.r + 2, x1: c.x + halfW + 8, y1: c.y + c.r + (c.subLabel ? 52 : 36) };
+        } else if (c.isCluster) {
+          rect = { x0: c.x - 82, y0: c.y + c.r + 24, x1: c.x + 82, y1: c.y + c.r + 60 };
+        } else {
+          const waitHint = (c.taskState === 'queued' && c.dependsOn && c.dependsOn.length) ? `等 ${c.dependsOn.join('+')}` : '';
+          const halfW = Math.max(estimateTextHalfW(c.label, 12.2), waitHint ? estimateTextHalfW(waitHint, 9.8) : 0);
+          rect = { x0: c.x - halfW - 8, y0: c.y + c.r + 2, x1: c.x + halfW + 8, y1: c.y + c.r + (waitHint ? 42 : 36) };
+        }
+        obstacles.push({ id: c.id, x: c.x, y: c.y, r: c.r, obsR, rect });
+      }
+      return obstacles;
+    }
+
+    function trimEdgeEndpoints(a, b, firstCtrlX, firstCtrlY, lastCtrlX, lastCtrlY) {
+      const rA = (a.r || 20) + 6;
+      const rB = (b.r || 20) + 6;
+      let d0x = firstCtrlX - a.x;
+      let d0y = firstCtrlY - a.y;
+      let l0 = Math.hypot(d0x, d0y);
+      if (l0 < 1e-3) { d0x = b.x - a.x; d0y = b.y - a.y; l0 = Math.hypot(d0x, d0y) || 1; }
+      const sx = a.x + (d0x / l0) * rA;
+      const sy = a.y + (d0y / l0) * rA;
+
+      let d1x = lastCtrlX - b.x;
+      let d1y = lastCtrlY - b.y;
+      let l1 = Math.hypot(d1x, d1y);
+      if (l1 < 1e-3) { d1x = a.x - b.x; d1y = a.y - b.y; l1 = Math.hypot(d1x, d1y) || 1; }
+      const ex = b.x + (d1x / l1) * rB;
+      const ey = b.y + (d1y / l1) * rB;
+
+      return { sx, sy, ex, ey };
+    }
+
+    function evalEdgeCandidate(cand, obstacles, viewport, checkLabels, circlePadOverride) {
+      const N = 48;
+      const margin = 18;
+      const maxW = (viewport && viewport.width) ? viewport.width : 720;
+      const maxH = (viewport && viewport.height) ? viewport.height : 600;
+      let minClearance = Infinity;
+      let collides = false;
+      let outOfBounds = false;
+      let length = 0;
+      let prevX = 0;
+      let prevY = 0;
+
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const pt = cand.sample(t);
+        const px = pt.x;
+        const py = pt.y;
+        if (i > 0) length += Math.hypot(px - prevX, py - prevY);
+        prevX = px;
+        prevY = py;
+
+        if (t >= 0.02 && t <= 0.98) {
+          if (px < margin || px > maxW - margin || py < margin || py > maxH - margin) {
+            outOfBounds = true;
+          }
+        }
+
+        for (let k = 0; k < obstacles.length; k++) {
+          const obs = obstacles[k];
+          const rad = circlePadOverride !== undefined ? (obs.r + circlePadOverride) : obs.obsR;
+          const dCircle = Math.hypot(px - obs.x, py - obs.y) - rad;
+          if (dCircle < minClearance) minClearance = dCircle;
+          if (dCircle < 0) collides = true;
+
+          if (checkLabels && t >= 0.02 && t <= 0.98) {
+            const rc = obs.rect;
+            const rx = Math.max(rc.x0 - px, 0, px - rc.x1);
+            const ry = Math.max(rc.y0 - py, 0, py - rc.y1);
+            const dRect = (rx === 0 && ry === 0) ? -1 : Math.hypot(rx, ry);
+            if (dRect < minClearance) minClearance = dRect;
+            if (dRect <= 0) collides = true;
+          }
+        }
+      }
+
+      return { collides, outOfBounds, minClearance: Number.isFinite(minClearance) ? minClearance : 999, length };
+    }
+
+    function makeQuadCandidate(a, b, cx, cy, tier) {
+      const { sx, sy, ex, ey } = trimEdgeEndpoints(a, b, cx, cy, cx, cy);
+      return {
+        tier,
+        d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+        sample(t) {
+          const mt = 1 - t;
+          return {
+            x: mt * mt * sx + 2 * mt * t * cx + t * t * ex,
+            y: mt * mt * sy + 2 * mt * t * cy + t * t * ey,
+          };
+        },
+      };
+    }
+
+    function makeCubicCandidate(a, b, c1x, c1y, c2x, c2y, tier) {
+      const { sx, sy, ex, ey } = trimEdgeEndpoints(a, b, c1x, c1y, c2x, c2y);
+      return {
+        tier,
+        d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+        sample(t) {
+          const mt = 1 - t;
+          const mt2 = mt * mt;
+          const t2 = t * t;
+          return {
+            x: mt2 * mt * sx + 3 * mt2 * t * c1x + 3 * mt * t2 * c2x + t2 * t * ex,
+            y: mt2 * mt * sy + 3 * mt2 * t * c1y + 3 * mt * t2 * c2y + t2 * t * ey,
+          };
+        },
+      };
+    }
+
+    function makeGutterTwoSegCandidate(a, b, gutterX, tier) {
+      const midY = (a.y + b.y) * 0.5;
+      const { sx, sy, ex, ey } = trimEdgeEndpoints(a, b, gutterX, a.y, gutterX, b.y);
+      const q1cx = gutterX;
+      const q1cy = a.y + (midY - a.y) * 0.28;
+      const q2cx = gutterX;
+      const q2cy = b.y - (b.y - midY) * 0.28;
+      return {
+        tier,
+        d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${q1cx.toFixed(1)} ${q1cy.toFixed(1)}, ${gutterX.toFixed(1)} ${midY.toFixed(1)} Q ${q2cx.toFixed(1)} ${q2cy.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+        sample(t) {
+          if (t <= 0.5) {
+            const u = t * 2;
+            const mu = 1 - u;
+            return {
+              x: mu * mu * sx + 2 * mu * u * q1cx + u * u * gutterX,
+              y: mu * mu * sy + 2 * mu * u * q1cy + u * u * midY,
+            };
+          }
+          const u = (t - 0.5) * 2;
+          const mu = 1 - u;
+          return {
+            x: mu * mu * gutterX + 2 * mu * u * q2cx + u * u * ex,
+            y: mu * mu * midY + 2 * mu * u * q2cy + u * u * ey,
+          };
+        },
+      };
+    }
+
+    function routeEdge(a, b, allNodes, viewport, edgeIndex = 0) {
+      const W = (viewport && viewport.width) ? viewport.width : 720;
+      const H = (viewport && viewport.height) ? viewport.height : 600;
+      const obstacles = buildEdgeObstacles(allNodes, a.id, b.id);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+
+      const candidates = [];
+
+      // Tier 1: Gentle natural quadratic arcs & smooth S-curve cubic
+      if (Math.abs(dy) < 22) {
+        for (const off of [-28, 28, -48, 48]) {
+          candidates.push(makeQuadCandidate(a, b, mx, my + off, 0));
+        }
+      } else {
+        candidates.push(makeQuadCandidate(a, b, mx + nx * 14, my + ny * 14, 0));
+        candidates.push(makeQuadCandidate(a, b, mx - nx * 14, my - ny * 14, 0));
+        candidates.push(makeQuadCandidate(a, b, mx, my, 0));
+        candidates.push(makeCubicCandidate(a, b, a.x, a.y + dy * 0.48, b.x, b.y - dy * 0.44, 0));
+        candidates.push(makeCubicCandidate(a, b, a.x + dx * 0.14, a.y + dy * 0.36, b.x - dx * 0.14, b.y - dy * 0.36, 0));
+      }
+
+      // Tier 2: Left/right quadratic arcs with escalating perpendicular bow offsets
+      for (const mag of [45, 85, 130, 180, 235, 290]) {
+        candidates.push(makeQuadCandidate(a, b, mx + nx * mag, my + ny * mag, 1));
+        candidates.push(makeQuadCandidate(a, b, mx - nx * mag, my - ny * mag, 1));
+      }
+
+      // Tier 3: Inter-column vertical corridors & left/right outer viewport gutters (smooth cubic Beziers)
+      const nodeArr = allNodes instanceof Map ? Array.from(allNodes.values()) : (Array.isArray(allNodes) ? allNodes : []);
+      const xs = nodeArr.map(n => n.x).sort((u, v) => u - v);
+      const clusterXs = [];
+      for (const x of xs) {
+        if (!clusterXs.length || Math.abs(x - clusterXs[clusterXs.length - 1]) > 24) clusterXs.push(x);
+      }
+      const jitter = ((edgeIndex % 5) - 2) * 3;
+      const laneXs = [];
+      for (let i = 0; i < clusterXs.length - 1; i++) {
+        if (clusterXs[i + 1] - clusterXs[i] >= 64) {
+          laneXs.push((clusterXs[i] + clusterXs[i + 1]) * 0.5 + jitter * 0.5);
+        }
+      }
+      // Outer left/right viewport gutters (>= 18px inside viewport)
+      for (const gx of [22 + Math.max(0, jitter), 34 + jitter * 0.5, W - 22 + Math.min(0, jitter), W - 34 + jitter * 0.5]) {
+        laneXs.push(Math.max(19, Math.min(W - 19, gx)));
+      }
+      for (const lx of laneXs) {
+        candidates.push(makeCubicCandidate(a, b, lx, a.y + dy * 0.16, lx, b.y - dy * 0.16, 2));
+        candidates.push(makeCubicCandidate(a, b, lx, a.y, lx, b.y, 2));
+        candidates.push(makeQuadCandidate(a, b, lx, my, 2));
+      }
+
+      // Horizontal inter-band corridors (useful for same-band or wide horizontal jumps)
+      const ys = nodeArr.map(n => n.y).sort((u, v) => u - v);
+      const clusterYs = [];
+      for (const y of ys) {
+        if (!clusterYs.length || Math.abs(y - clusterYs[clusterYs.length - 1]) > 30) clusterYs.push(y);
+      }
+      const laneYs = [22, H - 22];
+      for (let i = 0; i < clusterYs.length - 1; i++) {
+        if (clusterYs[i + 1] - clusterYs[i] >= 56) {
+          laneYs.push((clusterYs[i] + clusterYs[i + 1]) * 0.5 + jitter * 0.4);
+        }
+      }
+      for (const ly of laneYs) {
+        candidates.push(makeCubicCandidate(a, b, a.x + dx * 0.16, ly, b.x - dx * 0.16, ly, 2));
+        candidates.push(makeCubicCandidate(a, b, a.x, ly, b.x, ly, 2));
+      }
+
+      // Tier 4: 2-segment smooth outer-gutter fallback (guarantees zero-collision even across dense multi-row walls)
+      for (const gx of [21, 30, W - 21, W - 30]) {
+        candidates.push(makeGutterTwoSegCandidate(a, b, Math.max(19, Math.min(W - 19, gx + jitter * 0.3)), 3));
+      }
+
+      const pickBest = (checkLabels, circlePadOverride) => {
+        let best = null;
+        let bestScore = Infinity;
+        for (const cand of candidates) {
+          const ev = evalEdgeCandidate(cand, obstacles, viewport, checkLabels, circlePadOverride);
+          if (ev.collides || ev.outOfBounds) continue;
+          const tierPenalty = cand.tier === 0 ? 0 : (cand.tier === 1 ? 14 : (cand.tier === 2 ? 30 : 65));
+          const clearanceBonus = Math.min(ev.minClearance, 36) * 1.45;
+          const score = ev.length + tierPenalty - clearanceBonus;
+          if (score < bestScore) {
+            bestScore = score;
+            best = { d: cand.d, minClearance: ev.minClearance, length: ev.length, tier: cand.tier, collides: false };
+          }
+        }
+        return best;
+      };
+
+      // Pass 1: Strict circle (r + 24) + expanded label rect + viewport bounds
+      let chosen = pickBest(true, undefined);
+      // Pass 2: Strict circle (r + 22) + viewport bounds (if a dense label box blocked every path)
+      if (!chosen) chosen = pickBest(false, 22);
+      // Pass 3: Strict circle (r + 18) ignoring tight viewport margin edge-case
+      if (!chosen) chosen = pickBest(false, 18);
+      // Ultimate fallback: maximize clearance among all candidates
+      if (!chosen) {
+        let fallbackBest = null;
+        let maxClr = -Infinity;
+        for (const cand of candidates) {
+          const ev = evalEdgeCandidate(cand, obstacles, viewport, false, 16);
+          if (ev.minClearance > maxClr) {
+            maxClr = ev.minClearance;
+            fallbackBest = { d: cand.d, minClearance: ev.minClearance, length: ev.length, tier: cand.tier, collides: ev.collides };
+          }
+        }
+        chosen = fallbackBest || { d: makeQuadCandidate(a, b, mx, my, 0).d, minClearance: 0, length: dist, tier: 0, collides: true };
+      }
+      return chosen;
     }
 
     function renderSvgTree(scene) {
@@ -2818,6 +3541,8 @@
 
       const edgeDefs = [];
       const edgeMarkup = [];
+      const routeStats = [];
+      const viewportBox = { width: scene.width, height: scene.height };
       let edgeIdx = 0;
       for (const e of scene.edges) {
         const a = scene.nodes.get(e.from);
@@ -2825,18 +3550,17 @@
         if (!a || !b) continue;
         edgeIdx++;
 
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        let d;
-        if (Math.abs(dy) < 18) {
-          d = `M ${a.x} ${a.y} Q ${(a.x + b.x) / 2} ${a.y - 24}, ${b.x} ${b.y}`;
-        } else if (e.kind === 'gravity') {
-          d = `M ${a.x} ${a.y} C ${a.x + dx * 0.16} ${a.y + dy * 0.56}, ${b.x} ${b.y - dy * 0.34}, ${b.x} ${b.y}`;
-        } else if (e.kind === 'gravity-sub') {
-          d = `M ${a.x} ${a.y} C ${a.x} ${a.y + dy * 0.5}, ${b.x} ${b.y - dy * 0.5}, ${b.x} ${b.y}`;
-        } else {
-          d = `M ${a.x} ${a.y} C ${a.x} ${a.y + dy * 0.48}, ${b.x} ${b.y - dy * 0.44}, ${b.x} ${b.y}`;
-        }
+        const routed = routeEdge(a, b, scene.nodes, viewportBox, edgeIdx - 1);
+        const d = routed.d;
+        routeStats.push({
+          from: e.from,
+          to: e.to,
+          kind: e.kind,
+          tier: routed.tier,
+          minClearance: Number(routed.minClearance.toFixed(1)),
+          length: Number(routed.length.toFixed(1)),
+          collides: routed.collides,
+        });
 
         const makeEdgeGrad = (stops) => {
           const gid = `eg-${edgeIdx}`;
@@ -2844,34 +3568,42 @@
           return `url(#${gid})`;
         };
 
-        const dimmed = currentFocusSet && !(currentFocusSet.has(e.from) && currentFocusSet.has(e.to));
-        let stroke = 'rgba(148, 163, 224, 0.36)';
+        const connected = Boolean(currentFocusSet && currentFocusSet.has(e.from) && currentFocusSet.has(e.to));
+        const dimmed = Boolean(currentFocusSet && !connected);
+        let stroke = 'rgba(148, 163, 224, 0.42)';
         let dash = '';
         let anim = '';
-        let opacity = 0.78;
+        let opacity = 0.46; // Subtle resting opacity (0.36-0.54); highlights to 0.92 on hover!
         let showGlowTrack = false;
 
         if (e.kind === 'gravity') {
-          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#fb923c" stop-opacity="0.56" /><stop offset="55%" stop-color="#a855f7" stop-opacity="0.32" /><stop offset="100%" stop-color="#6366f1" stop-opacity="0.20" />');
-          dash = '3 5'; opacity = 0.56;
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#fb923c" stop-opacity="0.72" /><stop offset="55%" stop-color="#a855f7" stop-opacity="0.48" /><stop offset="100%" stop-color="#6366f1" stop-opacity="0.34" />');
+          dash = '3 5'; opacity = 0.40;
         } else if (e.kind === 'gravity-sub') {
-          stroke = 'rgba(167, 139, 250, 0.26)'; dash = '2 5'; opacity = 0.44;
+          stroke = 'rgba(167, 139, 250, 0.42)'; dash = '2 5'; opacity = 0.36;
         } else if (b.taskState === 'blocked' || a.taskState === 'blocked') {
-          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#fb7185" stop-opacity="0.82" /><stop offset="100%" stop-color="#fbbf24" stop-opacity="0.72" />');
-          dash = '5 5'; anim = 'edge-queue-flow'; opacity = 0.78; showGlowTrack = true;
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#fb7185" stop-opacity="0.90" /><stop offset="100%" stop-color="#fbbf24" stop-opacity="0.82" />');
+          dash = '5 5'; anim = 'edge-queue-flow'; opacity = 0.52; showGlowTrack = true;
         } else if (e.kind === 'queue' || e.kind === 'queue-summit' || e.kind === 'dep') {
-          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#f59e0b" stop-opacity="0.76" /><stop offset="52%" stop-color="#fcd34d" stop-opacity="0.86" /><stop offset="100%" stop-color="#fef08a" stop-opacity="0.82" />');
-          dash = '5 5'; anim = 'edge-queue-flow'; opacity = 0.78; showGlowTrack = true;
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#f59e0b" stop-opacity="0.86" /><stop offset="52%" stop-color="#fcd34d" stop-opacity="0.92" /><stop offset="100%" stop-color="#fef08a" stop-opacity="0.90" />');
+          dash = '5 5'; anim = 'edge-queue-flow'; opacity = 0.48; showGlowTrack = true;
         } else if (e.kind === 'summit' || b.id === 'SHIP') {
-          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#38bdf8" stop-opacity="0.74" /><stop offset="52%" stop-color="#c4b5fd" stop-opacity="0.72" /><stop offset="100%" stop-color="#fde68a" stop-opacity="0.88" />');
-          dash = '5 6'; anim = b.group === 'done' ? 'edge-flow' : ''; opacity = 0.76; showGlowTrack = true;
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#38bdf8" stop-opacity="0.86" /><stop offset="52%" stop-color="#c4b5fd" stop-opacity="0.84" /><stop offset="100%" stop-color="#fde68a" stop-opacity="0.94" />');
+          dash = '5 6'; anim = b.group === 'done' ? 'edge-flow' : ''; opacity = 0.48; showGlowTrack = true;
         }
 
+        const focusCls = dimmed ? 'is-dimmed' : (connected ? 'is-highlighted' : '');
         if (showGlowTrack && skyState.showNebula) {
-          edgeMarkup.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${((e.weight || 1.35) * 2.2).toFixed(1)}" stroke-linecap="round" opacity="${(opacity * 0.14).toFixed(3)}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}" class="tree-edge ${dimmed ? 'is-dimmed' : ''}" />`);
+          edgeMarkup.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${((e.weight || 1.35) * 2.2).toFixed(1)}" stroke-linecap="round" opacity="${(opacity * 0.22).toFixed(3)}" data-base-opacity="${(opacity * 0.22).toFixed(3)}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}" data-edge-kind="${escHtml(e.kind || 'dep')}" class="tree-edge tree-edge-glow ${focusCls}" />`);
         }
-        edgeMarkup.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${e.weight || 1.35}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linecap="round" opacity="${opacity}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}" class="tree-edge ${anim} ${dimmed ? 'is-dimmed' : ''}" />`);
+        edgeMarkup.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${e.weight || 1.35}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linecap="round" opacity="${opacity}" data-base-opacity="${opacity}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}" data-edge-kind="${escHtml(e.kind || 'dep')}" class="tree-edge tree-edge-main ${anim} ${focusCls}" />`);
       }
+      window.__COSMOS_ROUTES__ = {
+        edgeCount: routeStats.length,
+        collisionCount: routeStats.filter(r => r.collides).length,
+        minClearance: routeStats.length ? Math.min(...routeStats.map(r => r.minClearance)) : null,
+        edges: routeStats,
+      };
 
       const nodeMarkup = [];
       for (const n of scene.nodes.values()) {
@@ -2909,6 +3641,226 @@
     // =========================================================================
     // 2.8 GRAVITATIONAL BLACK HOLE ABSORPTION & ORBIT TRANSITION FX ENGINE
     // =========================================================================
+    function screenToSvgCoords(screenX, screenY) {
+      const svg = document.getElementById('tech-tree-svg');
+      const camG = document.getElementById('tree-camera');
+      const canvas = document.getElementById('sky-canvas');
+      if (!svg || !camG || !canvas) return null;
+      const ctm = camG.getScreenCTM();
+      if (!ctm) return null;
+      const canvasRect = canvas.getBoundingClientRect();
+      const pt = svg.createSVGPoint();
+      pt.x = screenX + canvasRect.left;
+      pt.y = screenY + canvasRect.top;
+      const svgPt = pt.matrixTransform(ctm.inverse());
+      return { x: svgPt.x, y: svgPt.y };
+    }
+
+    function pickOriginGalaxyIndex(targetScreenX, targetScreenY, staggerIdx = 0) {
+      const w = skyState.width || window.innerWidth || 1280;
+      const h = skyState.height || window.innerHeight || 860;
+      const normX = targetScreenX / Math.max(1, w);
+      const normY = targetScreenY / Math.max(1, h);
+      // Prefer natural side galaxy while keeping sweeping clear launch arcs across all 3 galaxies
+      if (normX < 0.44) {
+        return (staggerIdx % 4 === 3) ? 2 : 0; // Primarily Upper-Left Galaxy A
+      }
+      if (normY > 0.50) {
+        return (staggerIdx % 3 === 2) ? 2 : 1; // Primarily Lower-Right Galaxy B
+      }
+      return (staggerIdx % 3 === 2) ? 0 : 2;   // Primarily Upper-Right Galaxy C
+    }
+
+    function computeBirthCurvePoints(originX, originY, targetX, targetY, ctrlBias) {
+      const dx = targetX - originX;
+      const dy = targetY - originY;
+      const dist = Math.max(40, Math.hypot(dx, dy));
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const bow = Math.max(58, Math.min(188, dist * 0.28)) * ctrlBias;
+      return {
+        p0: { x: originX, y: originY },
+        p1: { x: (originX + targetX) * 0.5 + nx * bow, y: (originY + targetY) * 0.5 + ny * bow },
+        p2: { x: targetX, y: targetY },
+      };
+    }
+
+    function evalQuadPoint(p0, p1, p2, t) {
+      const mt = 1 - t;
+      return {
+        x: mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+        y: mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y,
+      };
+    }
+
+    function evalQuadTangent(p0, p1, p2, t) {
+      const tx = 2 * (1 - t) * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
+      const ty = 2 * (1 - t) * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
+      const len = Math.max(1e-3, Math.hypot(tx, ty));
+      return { x: tx / len, y: ty / len };
+    }
+
+    function setBirthDomState(id, svgX, svgY, scale, coreOpacity, labelOpacity, edgeFactor) {
+      const nodeEl = document.querySelector(`.tree-node[data-node-id="${CSS.escape(id)}"]`);
+      if (nodeEl) {
+        const posEl = nodeEl.querySelector('.node-pos');
+        if (posEl) {
+          posEl.setAttribute('transform', `translate(${svgX.toFixed(2)}, ${svgY.toFixed(2)}) scale(${scale.toFixed(4)})`);
+        }
+        const coreEl = nodeEl.querySelector('.node-core-group');
+        if (coreEl) coreEl.style.opacity = coreOpacity >= 0.999 ? '' : coreOpacity.toFixed(3);
+        const lblEl = nodeEl.querySelector('.node-label-group');
+        if (lblEl) lblEl.style.opacity = labelOpacity >= 0.999 ? '' : labelOpacity.toFixed(3);
+      }
+      const svg = document.getElementById('tech-tree-svg');
+      if (svg) {
+        const sel = `.tree-edge[data-from="${CSS.escape(id)}"], .tree-edge[data-to="${CSS.escape(id)}"]`;
+        svg.querySelectorAll(sel).forEach(pathEl => {
+          const baseOp = parseFloat(pathEl.getAttribute('data-base-opacity') || '0.48');
+          if (edgeFactor >= 0.999) {
+            pathEl.style.opacity = '';
+          } else {
+            pathEl.style.opacity = (baseOp * Math.max(0, edgeFactor)).toFixed(3);
+          }
+        });
+      }
+    }
+
+    function startGalaxyBirthAnimation(id, opts = {}) {
+      if (!currentScene || !currentScene.nodes.has(id)) return null;
+      const node = currentScene.nodes.get(id);
+      if (!node || node.isCluster || node.id === 'SHIP') return null;
+
+      const targetSc = getSvgNodeScreenCoords(node.x, node.y, node.r);
+      if (!targetSc) return null;
+
+      const now = performance.now();
+      const delayMs = Math.max(0, opts.delayMs || 0);
+      const duration = opts.duration || 1450;
+      const tailFadeMs = opts.tailFadeMs || 300;
+      const staggerIdx = opts.staggerIdx || 0;
+      const galaxyIdx = (typeof opts.galaxyIdx === 'number')
+        ? ((opts.galaxyIdx % BACKGROUND_GALAXIES.length) + BACKGROUND_GALAXIES.length) % BACKGROUND_GALAXIES.length
+        : pickOriginGalaxyIndex(targetSc.cx, targetSc.cy, staggerIdx);
+      const gPos = getGalaxyScreenPos(galaxyIdx);
+
+      // Curve gracefully outward toward open space (upward/outward bow)
+      const dx = targetSc.cx - gPos.x;
+      const ctrlBias = (galaxyIdx === 0) ? -1 : (galaxyIdx === 1 ? 1 : (dx < 0 ? 1 : -1));
+      const { p0, p1, p2 } = computeBirthCurvePoints(gPos.x, gPos.y, targetSc.cx, targetSc.cy, ctrlBias);
+
+      const prng = createPrng(Math.floor(workerSeed(id) * 999983) + galaxyIdx * 7919 + 17);
+      const motes = Array.from({ length: 16 }, (_, idx) => ({
+        trailFrac: 0.04 + (idx / 16) * 0.92,
+        perpOffset: (prng() - 0.5) * 26,
+        size: 1.1 + prng() * 2.1,
+        phase: prng() * Math.PI * 2,
+        isGold: idx % 3 === 0,
+      }));
+
+      // Cancel any conflicting glide on this node
+      orbitGlides.delete(id);
+
+      const anim = {
+        id,
+        galaxyIdx,
+        galaxyId: gPos.id,
+        accentRgb: gPos.accentRgb,
+        startMs: now + delayMs,
+        duration,
+        tailFadeMs,
+        ctrlBias,
+        p0,
+        p1,
+        p2,
+        motes,
+        flared: false,
+        progress: 0,
+        posT: 0,
+        curX: gPos.x,
+        curY: gPos.y,
+        curR: targetSc.rPx || 22,
+        curScale: 0.06,
+        curOpacity: 0,
+        extraSpin: 0,
+        labelOpacity: 0,
+        edgeFactor: 0,
+        arrived: false,
+        type: nodePlanetShaderType(node),
+        seed: workerSeed(id),
+      };
+
+      galaxyBirthAnims.set(id, anim);
+
+      // Immediately place SVG node at origin with 0 opacity so it never flashes at target before launch
+      const originSvg = screenToSvgCoords(gPos.x, gPos.y);
+      if (originSvg) {
+        setBirthDomState(id, originSvg.x, originSvg.y, 0.06, 0, 0, 0);
+      }
+
+      if (delayMs === 0) {
+        anim.flared = true;
+        triggerGalaxyCoreFlare(galaxyIdx, now);
+      }
+
+      wakeLoop(delayMs + duration + tailFadeMs + 550);
+      return {
+        ok: true,
+        nodeId: id,
+        galaxyId: gPos.id,
+        galaxyIdx,
+        originX: Number(gPos.x.toFixed(1)),
+        originY: Number(gPos.y.toFixed(1)),
+        targetX: Number(targetSc.cx.toFixed(1)),
+        targetY: Number(targetSc.cy.toFixed(1)),
+        duration,
+        delayMs,
+      };
+    }
+
+    function triggerAllOrbitGalaxyBirth(opts = {}) {
+      if (!currentScene) return { ok: false, triggered: [] };
+      const staggerMs = opts.staggerMs ?? 70;
+      const duration = opts.duration ?? 1120;
+      const orbitNodes = Array.from(currentScene.nodes.values()).filter(
+        n => !n.isCluster && n.id !== 'SHIP' && !n.isCapturedRemnant && n.taskState !== 'archived'
+      );
+      if (!orbitNodes.length) return { ok: false, triggered: [] };
+
+      // Sort top-to-bottom, left-to-right for harmonious staggered choreography
+      orbitNodes.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+      const triggered = [];
+      orbitNodes.forEach((n, idx) => {
+        const res = startGalaxyBirthAnimation(n.id, {
+          delayMs: idx * staggerMs,
+          duration,
+          staggerIdx: idx,
+        });
+        if (res) triggered.push(res);
+      });
+      return { ok: triggered.length > 0, triggered };
+    }
+
+    // Deterministic JS hook for Playwright QA & live SSE testing
+    window.__triggerGalaxyBirth = function triggerGalaxyBirthHook(nodeId, opts = {}) {
+      if (state.view !== 'tree') {
+        state.view = 'tree';
+        render();
+      }
+      if (!nodeId || nodeId === 'all') {
+        return triggerAllOrbitGalaxyBirth({
+          staggerMs: opts.staggerMs ?? 70,
+          duration: opts.duration ?? 1250,
+        });
+      }
+      const res = startGalaxyBirthAnimation(String(nodeId), {
+        delayMs: opts.delayMs ?? 0,
+        duration: opts.duration ?? 1450,
+        galaxyIdx: opts.galaxyIdx,
+      });
+      return res || { ok: false, error: `Node ${nodeId} not orbiting` };
+    };
+
     function getSvgNodeScreenCoords(svgX, svgY, svgR) {
       const svg = document.getElementById('tech-tree-svg');
       const camG = document.getElementById('tree-camera');
@@ -3152,7 +4104,101 @@
         absorbingAnims.delete(id);
       }
 
-      // 3. Advance smooth SSE orbit glides (QUEUED -> RUNNING & warp-in)
+      // 3. Advance Galaxy-Emergence Planet Birth animations (sweeping Bezier arc from spiral galaxy -> orbital slot)
+      const finishedBirthIds = [];
+      for (const [id, anim] of galaxyBirthAnims.entries()) {
+        const node = currentScene ? currentScene.nodes.get(id) : null;
+        if (!node) {
+          finishedBirthIds.push(id);
+          continue;
+        }
+        const gPos = getGalaxyScreenPos(anim.galaxyIdx);
+        const targetSc = getSvgNodeScreenCoords(node.x, node.y, node.r);
+        if (!targetSc) {
+          finishedBirthIds.push(id);
+          continue;
+        }
+        const { p0, p1, p2 } = computeBirthCurvePoints(gPos.x, gPos.y, targetSc.cx, targetSc.cy, anim.ctrlBias);
+        anim.p0 = p0;
+        anim.p1 = p1;
+        anim.p2 = p2;
+        anim.curR = targetSc.rPx || anim.curR;
+
+        if (nowMs < anim.startMs) {
+          anim.progress = 0;
+          anim.posT = 0;
+          anim.curX = p0.x;
+          anim.curY = p0.y;
+          anim.curScale = 0.06;
+          anim.curOpacity = 0;
+          anim.extraSpin = 0;
+          anim.labelOpacity = 0;
+          anim.edgeFactor = 0;
+          const svgOrigin = screenToSvgCoords(p0.x, p0.y);
+          if (svgOrigin) setBirthDomState(id, svgOrigin.x, svgOrigin.y, 0.06, 0, 0, 0);
+          continue;
+        }
+
+        if (!anim.flared) {
+          anim.flared = true;
+          triggerGalaxyCoreFlare(anim.galaxyIdx, nowMs);
+        }
+
+        const elapsed = nowMs - anim.startMs;
+        const u = Math.min(1, Math.max(0, elapsed / anim.duration));
+        anim.progress = u;
+
+        // Smooth decelerating cubic arc into orbit
+        const posT = 1 - Math.pow(1 - u, 3.0);
+        anim.posT = posT;
+        const pos = evalQuadPoint(p0, p1, p2, posT);
+        anim.curX = pos.x;
+        anim.curY = pos.y;
+
+        // Scale blooms 0.06 -> 1.04 (overshoot at u=0.84) -> 1.00 settle
+        if (u < 0.84) {
+          const k = u / 0.84;
+          anim.curScale = 0.06 + (1.04 - 0.06) * (1 - Math.pow(1 - k, 2.4));
+        } else {
+          const k = (u - 0.84) / 0.16;
+          const smooth = k * k * (3 - 2 * k);
+          anim.curScale = 1.04 - 0.04 * smooth;
+        }
+
+        // Opacity blooms 0 -> 1 smoothly
+        const opRaw = Math.min(1, u / 0.22);
+        anim.curOpacity = opRaw * opRaw * (3 - 2 * opRaw);
+
+        // Accelerated transit spin that eases cleanly into calm orbital rotation
+        anim.extraSpin = 4.6 * (1 - Math.pow(1 - u, 2.2));
+
+        // Fade in text label & connected dependency edges smoothly around ~75% arrival
+        anim.labelOpacity = u < 0.72 ? 0 : Math.min(1, (u - 0.72) / 0.28);
+        anim.edgeFactor = u < 0.75 ? 0 : Math.min(1, (u - 0.75) / 0.25);
+
+        if (u >= 1) {
+          if (!anim.arrived) {
+            anim.arrived = true;
+            galaxyBirthCompletedCount++;
+          }
+          setBirthDomState(id, node.x, node.y, 1.0, 1.0, 1.0, 1.0);
+        } else {
+          const svgPos = screenToSvgCoords(pos.x, pos.y);
+          if (svgPos) {
+            setBirthDomState(id, svgPos.x, svgPos.y, anim.curScale, anim.curOpacity, anim.labelOpacity, anim.edgeFactor);
+          }
+        }
+
+        if (elapsed >= anim.duration + anim.tailFadeMs) {
+          setBirthDomState(id, node.x, node.y, 1.0, 1.0, 1.0, 1.0);
+          finishedBirthIds.push(id);
+        }
+      }
+      for (const id of finishedBirthIds) {
+        galaxyBirthAnims.delete(id);
+      }
+
+      // 4. Advance smooth SSE orbit glides (QUEUED -> RUNNING & Black Hole unarchive restore)
       for (const [id, gl] of orbitGlides.entries()) {
         const p = Math.min(1, (nowMs - gl.startMs) / gl.dur);
         const ease = 1 - Math.pow(1 - p, 3);
@@ -3170,7 +4216,7 @@
         if (p >= 1) orbitGlides.delete(id);
       }
 
-      // 4. Prune expired transient FX
+      // 5. Prune expired transient FX
       for (let i = transientFx.length - 1; i >= 0; i--) {
         if (nowMs - transientFx[i].startMs >= transientFx[i].dur) transientFx.splice(i, 1);
       }
@@ -3183,7 +4229,7 @@
     function drawFxOverlay(nowMs) {
       const fxCanvas = document.getElementById('fx-canvas');
       if (!fxCanvas) return;
-      const active = absorbingAnims.size > 0 || transientFx.length > 0;
+      const active = absorbingAnims.size > 0 || galaxyBirthAnims.size > 0 || transientFx.length > 0;
       if (!active) {
         if (!fxCanvasCleared) {
           const ctx = fxCanvas.getContext('2d');
@@ -3199,6 +4245,93 @@
       ctx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
       ctx.clearRect(0, 0, skyState.width, skyState.height);
       fxCanvasCleared = false;
+
+      // 0. Draw Galaxy-Emergence stardust comet wakes, luminous arc trails & sparkling dust motes
+      for (const anim of galaxyBirthAnims.values()) {
+        if (nowMs < anim.startMs) continue;
+        const elapsed = nowMs - anim.startMs;
+        const u = anim.progress;
+        const tailFade = u >= 1
+          ? Math.max(0, 1 - (elapsed - anim.duration) / Math.max(1, anim.tailFadeMs))
+          : 1;
+        const wakeAlpha = (u < 0.10 ? u / 0.10 : 1) * tailFade;
+        if (wakeAlpha <= 0.01) continue;
+
+        const headT = anim.posT;
+        const trailSpan = u < 1
+          ? Math.min(headT, 0.68 * (0.55 + 0.45 * Math.sin(Math.min(1, u * 1.08) * Math.PI * 0.80)))
+          : 0.42 * tailFade;
+        const tailT = Math.max(0, headT - trailSpan);
+        const segs = 26;
+        const [ar, ag, ab] = anim.accentRgb || [125, 211, 252];
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+
+        if (headT - tailT > 0.008) {
+          let prev = evalQuadPoint(anim.p0, anim.p1, anim.p2, tailT);
+          for (let s = 1; s <= segs; s++) {
+            const frac = s / segs;
+            const tt = tailT + (headT - tailT) * frac;
+            const cur = evalQuadPoint(anim.p0, anim.p1, anim.p2, tt);
+            const segAlpha = Math.pow(frac, 1.35) * wakeAlpha;
+            const baseW = Math.max(1.2, anim.curR * 0.52 * frac * (0.45 + 0.55 * anim.curScale));
+
+            // Soft wide stardust nebula wake
+            ctx.strokeStyle = `rgba(${ar},${ag},${ab},${(segAlpha * 0.44).toFixed(3)})`;
+            ctx.lineWidth = baseW * 2.25;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(cur.x, cur.y);
+            ctx.stroke();
+
+            // Luminous golden-white comet core filament
+            ctx.strokeStyle = `rgba(255,248,220,${(segAlpha * 0.86).toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.9, baseW * 0.62);
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(cur.x, cur.y);
+            ctx.stroke();
+
+            prev = cur;
+          }
+
+          // Subtle sparkling stardust motes drifting along the comet wake
+          for (const m of anim.motes) {
+            const mt = tailT + (headT - tailT) * m.trailFrac;
+            const mp = evalQuadPoint(anim.p0, anim.p1, anim.p2, mt);
+            const tang = evalQuadTangent(anim.p0, anim.p1, anim.p2, mt);
+            const spread = m.perpOffset * (1.15 - m.trailFrac * 0.65);
+            const mx = mp.x - tang.y * spread;
+            const my = mp.y + tang.x * spread;
+            const twinkle = 0.55 + 0.45 * Math.sin(elapsed * 0.014 + m.phase);
+            const ma = Math.pow(m.trailFrac, 0.9) * wakeAlpha * twinkle * 0.9;
+            if (ma < 0.03) continue;
+            ctx.fillStyle = m.isGold
+              ? `rgba(254,243,199,${ma.toFixed(3)})`
+              : `rgba(${ar},${ag},${ab},${ma.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(mx, my, m.size * (0.65 + 0.45 * m.trailFrac), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Luminous leading stardust bow glow around the newborn planet during flight
+        if (u < 0.95) {
+          const glowR = Math.max(8, anim.curR * (1.35 + (1 - u) * 0.9) * Math.max(0.25, anim.curScale));
+          const headGlow = ctx.createRadialGradient(anim.curX, anim.curY, 0, anim.curX, anim.curY, glowR);
+          const gAlpha = (1 - u * 0.72) * anim.curOpacity * 0.52;
+          headGlow.addColorStop(0, `rgba(255,251,235,${gAlpha.toFixed(3)})`);
+          headGlow.addColorStop(0.45, `rgba(${ar},${ag},${ab},${(gAlpha * 0.58).toFixed(3)})`);
+          headGlow.addColorStop(1, `rgba(${ar},${ag},${ab},0)`);
+          ctx.fillStyle = headGlow;
+          ctx.beginPath();
+          ctx.arc(anim.curX, anim.curY, glowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
 
       // 1. Draw absorbing planets' tidal ribbons, particles, fallback spheres, and fading ID tags
       for (const anim of absorbingAnims.values()) {
@@ -3320,10 +4453,25 @@
         }
       }
 
-      // 2. Draw transient FX: shockwave rings, sparks, completion/ignition rings, floating +1 tags
+      // 2. Draw transient FX: soft galaxy blooms, shockwave rings, sparks, floating +1 tags
       for (const fx of transientFx) {
         const p = Math.max(0, Math.min(1, (nowMs - fx.startMs) / fx.dur));
-        if (fx.kind === 'shockwave') {
+        if (fx.kind === 'galaxy-bloom') {
+          const ease = 1 - Math.pow(1 - p, 2.4);
+          const r = fx.r0 + (fx.r1 - fx.r0) * ease;
+          const alpha = Math.pow(1 - p, 1.65) * 0.58;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const grad = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, r);
+          grad.addColorStop(0, `rgba(255,250,234,${(alpha * 1.1).toFixed(3)})`);
+          grad.addColorStop(0.35, `rgba(${fx.color[0]},${fx.color[1]},${fx.color[2]},${(alpha * 0.62).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${fx.color[0]},${fx.color[1]},${fx.color[2]},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (fx.kind === 'shockwave') {
           const ease = 1 - Math.pow(1 - p, 2.6);
           const r = fx.r0 + (fx.r1 - fx.r0) * ease;
           const alpha = Math.pow(1 - p, 1.5) * 0.88;
@@ -3413,10 +4561,13 @@
       const uniqueIds = Array.from(new Set(ids)).filter(Boolean);
       if (!uniqueIds.length) return;
       closeNodeModal();
+      const now = performance.now();
 
       for (const id of uniqueIds) {
         optimisticArchived.delete(id);
         optimisticUnarchived.add(id);
+        recentlyUnarchivedAt.set(id, now);
+        galaxyBirthAnims.delete(id);
         if (!window.__COSMOS_LIVE_MODE__) {
           staticOverrides.archived.delete(id);
           staticOverrides.unarchived.add(id);
@@ -3424,7 +4575,24 @@
         }
       }
       render();
-      wakeLoop(900);
+
+      // Distinct Black Hole unarchive emergence (rises out of Black Hole event horizon, NOT spiral galaxies)
+      const bhNode = currentScene && currentScene.nodes.get('DONE_CLUSTER');
+      const bhSc = getBlackHoleScreenTarget();
+      for (const id of uniqueIds) {
+        const dest = currentScene && currentScene.nodes.get(id);
+        if (dest && bhNode) {
+          orbitGlides.set(id, {
+            fromSvgX: bhNode.x, fromSvgY: bhNode.y,
+            toSvgX: dest.x, toSvgY: dest.y,
+            curSvgX: bhNode.x, curSvgY: bhNode.y,
+            fromScale: 0.14, curScale: 0.14,
+            startMs: now, dur: 920,
+          });
+        }
+      }
+      transientFx.push({ kind: 'shockwave', x: bhSc.cx, y: bhSc.cy, r0: bhSc.rPx * 0.65, r1: bhSc.rPx * 3.1, startMs: now, dur: 740, color: [52, 211, 153] });
+      wakeLoop(1200);
 
       if (window.__COSMOS_LIVE_MODE__) {
         try {
@@ -3484,15 +4652,33 @@
           const q = mapQuad(nx, ny, n.r * 2.85 * hoverScale);
           bhActor = { ...q, dimmed: isDimmed, flare: bhFlarePeak };
         } else {
-          const q = mapQuad(nx, ny, n.r * 2.1 * hoverScale * gScale);
-          planetActors.push({
-            ...q,
-            type: nodePlanetShaderType(n),
-            seed: workerSeed(n.id),
-            selected: isSelected || isHovered,
-            dimmed: isDimmed,
-            tidal: [1, 0, 0, 0],
-          });
+          const birth = galaxyBirthAnims.get(n.id);
+          if (birth && birth.progress < 1) {
+            if (birth.curOpacity <= 0.004) continue;
+            const qBase = mapQuad(n.x, n.y, n.r * 2.1);
+            planetActors.push({
+              cx: birth.curX,
+              cy: birth.curY,
+              halfPx: Math.max(4, qBase.halfPx * Math.max(0.06, birth.curScale)),
+              type: nodePlanetShaderType(n),
+              seed: workerSeed(n.id),
+              selected: isSelected || isHovered,
+              dimmed: false,
+              tidal: [1, 0, 0, 0],
+              birth: [birth.curOpacity, birth.extraSpin],
+            });
+          } else {
+            const q = mapQuad(nx, ny, n.r * 2.1 * hoverScale * gScale);
+            planetActors.push({
+              ...q,
+              type: nodePlanetShaderType(n),
+              seed: workerSeed(n.id),
+              selected: isSelected || isHovered,
+              dimmed: isDimmed,
+              tidal: [1, 0, 0, 0],
+              birth: [1.0, 0.0],
+            });
+          }
         }
       }
 
@@ -3533,9 +4719,27 @@
       };
       window.__COSMOS_FX__ = {
         absorbingIds: Array.from(absorbingAnims.keys()),
+        birthIds: Array.from(galaxyBirthAnims.keys()),
         flare: Number(bhFlarePeak.toFixed(3)),
         transientCount: transientFx.length,
         orbitGlideCount: orbitGlides.size,
+      };
+      window.__COSMOS_BIRTH__ = {
+        activeCount: galaxyBirthAnims.size,
+        completedCount: galaxyBirthCompletedCount,
+        active: Array.from(galaxyBirthAnims.values()).map(a => ({
+          id: a.id,
+          galaxyId: a.galaxyId,
+          progress: Number(a.progress.toFixed(3)),
+          originX: Number(a.p0.x.toFixed(1)),
+          originY: Number(a.p0.y.toFixed(1)),
+          curX: Number(a.curX.toFixed(1)),
+          curY: Number(a.curY.toFixed(1)),
+          targetX: Number(a.p2.x.toFixed(1)),
+          targetY: Number(a.p2.y.toFixed(1)),
+          scale: Number(a.curScale.toFixed(3)),
+          opacity: Number(a.curOpacity.toFixed(3)),
+        })),
       };
     }
 
@@ -3543,22 +4747,25 @@
       const canvas = document.getElementById('sky-canvas');
       if (!canvas) return;
       resizeSkyCanvas();
+      const advanceSim = mode !== 'frozen-0';
+      const livingBg = computeLivingBackdropState(nowMs, advanceSim);
       updateAnimations(nowMs);
 
       if (skyState.usingWebGL && skyState.webgl && !skyState.webgl.contextLost) {
-        const tSec = (nowMs - skyState.startMs) * 0.001;
+        const tSec = skyState.simTimeSec;
         const { bhActor, planetActors } = computeWebGLActors(canvas);
-        skyState.webgl.renderFrame(skyState.width, skyState.height, tSec, skyState.showNebula, bhActor, planetActors);
+        skyState.webgl.renderFrame(skyState.width, skyState.height, tSec, skyState.showNebula, bhActor, planetActors, livingBg);
         window.__COSMOS_WEBGL__ = {
           active: true,
           frameCount: skyState.webgl.frameCount,
           hasBlackHole: Boolean(bhActor),
           planetCount: planetActors.length,
+          galaxyCount: livingBg.galaxies.length,
           backdropBakeCount: skyState.webgl.backdropBakeCount,
         };
       } else {
-        drawFallback2D(nowMs);
-        window.__COSMOS_WEBGL__ = { active: false, frameCount: 0, hasBlackHole: false, planetCount: 0, backdropBakeCount: 0 };
+        drawFallback2D(nowMs, livingBg);
+        window.__COSMOS_WEBGL__ = { active: false, frameCount: 0, hasBlackHole: false, planetCount: 0, galaxyCount: livingBg.galaxies.length, backdropBakeCount: 0 };
       }
 
       drawFxOverlay(nowMs);
@@ -4805,12 +6012,19 @@
       render();
 
       const afterScreens = captureCurrentNodeScreenMap();
+      const bhNode = currentScene && currentScene.nodes.get('DONE_CLUSTER');
+      const bhSc = getBlackHoleScreenTarget();
+      let newbornStagger = 0;
+
       for (const t of nextTasks) {
         const prevSt = prevStates.get(t.id);
         const nextSt = getEffectiveTaskState(t);
         const prevSc = prevScreens.get(t.id);
         const nextSc = afterScreens.get(t.id);
         if (!nextSc) continue;
+
+        const recentUnarch = recentlyUnarchivedAt.get(t.id);
+        const wasUnarchived = (prevSt === 'archived') || Boolean(recentUnarch && now - recentUnarch < 3500);
 
         if (prevSt === 'queued' && nextSt === 'running' && prevSc) {
           // Smooth 0.85s orbit glide from queued slot -> active slot + cyan ignition halo
@@ -4822,6 +6036,18 @@
             startMs: now, dur: 850,
           });
           transientFx.push({ kind: 'shockwave', x: nextSc.cx, y: nextSc.cy, r0: nextSc.rPx * 0.6, r1: nextSc.rPx * 2.7, startMs: now, dur: 760, color: [56, 189, 248] });
+        } else if (prevSt === 'archived' && nextSt === 'ready_archive' && bhNode) {
+          // Unarchived from Black Hole -> emerge cleanly out of Black Hole event horizon (distinct from spiral galaxy births!)
+          if (!orbitGlides.has(t.id)) {
+            orbitGlides.set(t.id, {
+              fromSvgX: bhNode.x, fromSvgY: bhNode.y,
+              toSvgX: nextSc.svgX, toSvgY: nextSc.svgY,
+              curSvgX: bhNode.x, curSvgY: bhNode.y,
+              fromScale: 0.14, curScale: 0.14,
+              startMs: now, dur: 920,
+            });
+            transientFx.push({ kind: 'shockwave', x: bhSc.cx, y: bhSc.cy, r0: bhSc.rPx * 0.65, r1: bhSc.rPx * 3.1, startMs: now, dur: 740, color: [52, 211, 153] });
+          }
         } else if ((prevSt === 'running' || prevSt === 'blocked' || prevSt === 'queued') && nextSt === 'ready_archive') {
           // Smooth emerald-gold completion burst ring (planet stays visibly orbiting waiting for Archive!)
           transientFx.push({ kind: 'shockwave', x: nextSc.cx, y: nextSc.cy, r0: nextSc.rPx * 0.7, r1: nextSc.rPx * 2.8, startMs: now, dur: 880, color: [52, 211, 153] });
@@ -4835,20 +6061,20 @@
               startMs: now, dur: 650,
             });
           }
-        } else if (!prevSt && (nextSt === 'running' || nextSt === 'queued' || nextSt === 'ready_archive')) {
-          // Smooth 0.55s warp-in scale animation for newly spawned planets
-          orbitGlides.set(t.id, {
-            fromSvgX: nextSc.svgX, fromSvgY: nextSc.svgY,
-            toSvgX: nextSc.svgX, toSvgY: nextSc.svgY,
-            curSvgX: nextSc.svgX, curSvgY: nextSc.svgY,
-            fromScale: 0.22, curScale: 0.22,
-            startMs: now, dur: 550,
-          });
-          transientFx.push({ kind: 'shockwave', x: nextSc.cx, y: nextSc.cy, r0: 4, r1: nextSc.rPx * 2.2, startMs: now, dur: 540, color: [165, 180, 252] });
+        } else if (!prevStates.has(t.id) && !wasUnarchived && (nextSt === 'running' || nextSt === 'blocked' || nextSt === 'queued' || nextSt === 'ready_archive')) {
+          // Newly spawned planet emerges along a sweeping curved arc from a background spiral galaxy!
+          if (!skyState.powerSaveMode && !prefersReducedMotion()) {
+            startGalaxyBirthAnimation(t.id, {
+              delayMs: newbornStagger * 90,
+              duration: 1450,
+              staggerIdx: newbornStagger,
+            });
+            newbornStagger++;
+          }
         }
       }
 
-      wakeLoop(1200);
+      wakeLoop(newbornStagger > 0 ? 2200 : 1200);
     }
 
     function initLiveSse() {
@@ -4924,14 +6150,33 @@
       try { localStorage.setItem(POWER_STORAGE_KEY, skyState.powerSaveMode ? '1' : '0'); } catch (_) {}
       updateSkyStatusPill();
       if (skyState.powerSaveMode) {
-        // Render 1 crisp frame then immediately drop to 0fps idle
+        // Settle any in-flight emergence animations cleanly, render 1 crisp frame, then drop to 0fps idle
+        for (const id of Array.from(galaxyBirthAnims.keys())) {
+          const node = currentScene && currentScene.nodes.get(id);
+          if (node) setBirthDomState(id, node.x, node.y, 1.0, 1.0, 1.0, 1.0);
+          galaxyBirthAnims.delete(id);
+        }
+        skyState.galaxyFlares.fill(0);
+        skyState.galaxyFlarePulses.fill(null);
         skyState.burstUntilMs = 0;
         skyState.needsOneStaticFrame = true;
         if (!skyState.rafId) skyState.rafId = requestAnimationFrame(skyTick);
       } else {
+        skyState.lastSimMs = performance.now();
         wakeLoop(500);
       }
     });
+
+    const btnGalaxyBirth = document.getElementById('btn-galaxy-birth');
+    if (btnGalaxyBirth) {
+      btnGalaxyBirth.addEventListener('click', () => {
+        if (state.view !== 'tree') {
+          state.view = 'tree';
+          render();
+        }
+        triggerAllOrbitGalaxyBirth({ staggerMs: 70, duration: 1350 });
+      });
+    }
 
     document.getElementById('btn-demo-absorb').addEventListener('click', () => {
       const readyIds = (BOARD_DATA.tasks || [])
@@ -5089,7 +6334,11 @@
       skyState.windowFocused = false;
       skyState.unfocusedSinceMs = performance.now();
     });
-    window.addEventListener('pointermove', () => {
+    window.addEventListener('pointermove', (ev) => {
+      if (window.innerWidth > 0 && window.innerHeight > 0) {
+        skyState.pointerTargetX = Math.max(-1, Math.min(1, (ev.clientX / window.innerWidth) * 2 - 1));
+        skyState.pointerTargetY = Math.max(-1, Math.min(1, (ev.clientY / window.innerHeight) * 2 - 1));
+      }
       if (!skyState.powerSaveMode && !skyState.rafId && !document.hidden) wakeLoop(350);
     }, { passive: true });
 
@@ -5113,9 +6362,14 @@
     }
 
     render();
+    resizeSkyCanvas();
+    if (!skyState.powerSaveMode && !prefersReducedMotion()) {
+      // Staggered initial galaxy-emergence choreography (~70ms apart, ~1.2s total)
+      triggerAllOrbitGalaxyBirth({ staggerMs: 65, duration: 1020 });
+    }
     renderSkyFrame(performance.now(), 'burst-60');
     initLiveSse();
-    wakeLoop(650);
+    wakeLoop(skyState.powerSaveMode ? 0 : 1800);
   </script>
 </body>
 </html>

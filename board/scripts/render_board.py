@@ -25,6 +25,7 @@ LIVE_END_MARKER = "/*__COSMOS_LIVE_MODE_END__*/"
 ACTIVE_PREFIXES = (
     "RUNNING",
     "RESCUE",
+    "ESCALATE",
     "VERIFYING",
     "REVIEWING",
     "MERGING",
@@ -139,6 +140,9 @@ def classify_status(raw_status: str) -> tuple[str, str, str]:
     m_rescue = re.match(r"^RESCUE\(([A-Za-z0-9._-]+)\)", s, re.IGNORECASE)
     if m_rescue:
         return ("active", f"RESCUE({m_rescue.group(1).lower()})", time_str)
+    m_escalate = re.match(r"^ESCALATE\(([A-Za-z0-9._-]+)\)", s, re.IGNORECASE)
+    if m_escalate:
+        return ("active", f"ESCALATE({m_escalate.group(1).lower()})", time_str)
     m_code = re.match(r"^([A-Za-z0-9_-]+)", s)
     code = (m_code.group(1) if m_code else s).upper()
     if any(code.startswith(p) for p in BLOCKED_PREFIXES):
@@ -606,7 +610,9 @@ def build_board_state(
             else:
                 task_state = "ready_archive" if r["id"] in default_ready_ids else "archived"
 
-        is_rescue = str(r["badge"] or "").upper().startswith("RESCUE")
+        badge_upper = str(r["badge"] or "").upper()
+        is_rescue = badge_upper.startswith("RESCUE")
+        is_escalate = badge_upper.startswith("ESCALATE")
         tasks.append(
             {
                 "id": r["id"],
@@ -618,6 +624,7 @@ def build_board_state(
                 "group": group,
                 "state": task_state,
                 "isRescue": is_rescue,
+                "isEscalate": is_escalate,
                 "archived": task_state == "archived",
                 "readyArchive": task_state == "ready_archive",
                 "badge": "ARCHIVED" if task_state == "archived" else ("DONE" if task_state == "ready_archive" else r["badge"]),

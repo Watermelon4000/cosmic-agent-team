@@ -169,6 +169,12 @@
       background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(147, 51, 234, 0.26));
       box-shadow: 0 0 12px rgba(192, 132, 252, 0.24);
     }
+    .status-escalate {
+      color: #fef08a;
+      border-color: rgba(232, 121, 249, 0.82);
+      background: linear-gradient(135deg, rgba(217, 70, 239, 0.30), rgba(245, 158, 11, 0.26));
+      box-shadow: 0 0 16px rgba(232, 121, 249, 0.38), 0 0 8px rgba(251, 191, 36, 0.24);
+    }
     .status-waiting {
       color: #fcd34d;
       border-color: rgba(245, 158, 11, 0.48);
@@ -223,6 +229,7 @@
 
     .accent-active  { border-left: 3px solid #38bdf8; }
     .accent-rescue  { border-left: 3px solid #c084fc; }
+    .accent-escalate { border-left: 3px solid #e879f9; }
     .accent-waiting { border-left: 3px solid #f59e0b; }
     .accent-blocked { border-left: 3px solid #f43f5e; }
     .accent-ready   { border-left: 3px solid #34d399; }
@@ -1158,7 +1165,7 @@
     //   u_type (surfaceStyle): 0=Gas Giant, 1=Ocean+Clouds, 2=Aurora Biosphere, 3=Martian Canyon,
     //                          4=Glacial/Crystal Ice, 5=Volcanic/Nebula Swirl, 6=Golden SHIP Capstone, 7=Obsidian Remnant
     //   u_colA/B/C: deterministic model species RGB palette; u_ringSpec: (ringStyle 0/1/2, tiltZ)
-    //   u_statusMode (orthogonal to body!): 0=running, 1=queued, 2=ready_archive, 3=blocked, 4=rescue, 5=special
+    //   u_statusMode (orthogonal to body!): 0=running, 1=queued, 2=ready_archive, 3=blocked, 4=rescue, 5=special, 6=escalate
     const FRAG_PLANET = `
       precision highp float;
       varying vec2 v_uv;
@@ -1418,18 +1425,20 @@
         bool isQueued  = (abs(u_statusMode - 1.0) < 0.2);
         bool isReady   = (abs(u_statusMode - 2.0) < 0.2);
         bool isBlocked = (abs(u_statusMode - 3.0) < 0.2);
-        bool isRescue  = (abs(u_statusMode - 4.0) < 0.2);
-        bool isShip    = (abs(u_type - 6.0) < 0.2);
+        bool isRescue   = (abs(u_statusMode - 4.0) < 0.2);
+        bool isEscalate = (abs(u_statusMode - 6.0) < 0.2);
+        bool isShip     = (abs(u_type - 6.0) < 0.2);
 
         float d2d = length(uv) * scale;
         float haloDist = max(d2d - 1.0, 0.0);
         vec3 haloTint = isShip ? vec3(1.0, 0.84, 0.36)
                       : isBlocked ? vec3(0.98, 0.24, 0.36)
                       : isReady ? mix(u_colC, vec3(0.22, 0.96, 0.66), 0.74)
+                      : isEscalate ? mix(vec3(0.96, 0.32, 0.96), vec3(1.0, 0.86, 0.32), 0.35 + 0.25 * sin(u_time * 3.2))
                       : isRescue ? mix(vec3(1.0, 0.74, 0.24), vec3(0.76, 0.44, 1.0), 0.48)
                       : isQueued ? mix(u_colC, vec3(0.98, 0.74, 0.26), 0.45)
                       : u_colC;
-        float baseHalo = (isShip || isReady || isRescue || isBlocked) ? 0.54 : (isQueued ? 0.36 : 0.38);
+        float baseHalo = isEscalate ? 0.64 : ((isShip || isReady || isRescue || isBlocked) ? 0.54 : (isQueued ? 0.36 : 0.38));
         float haloAlpha = exp(-haloDist * 4.4) * (baseHalo + u_tidal.w * 0.65);
         if (u_selected > 0.5) haloAlpha += exp(-haloDist * 7.2) * 0.42;
 
@@ -2774,6 +2783,7 @@
       if (!n || n.id === 'SHIP' || n.isCapturedRemnant || n.taskState === 'archived') return 5.0;
       if (n.taskState === 'blocked') return 3.0;
       if (n.taskState === 'ready_archive') return 2.0;
+      if (n.isEscalate || /^ESCALATE/i.test(String(n.badge || ''))) return 6.0;
       if (n.isRescue || /^RESCUE/i.test(String(n.badge || ''))) return 4.0;
       if (n.taskState === 'queued' || n.group === 'locked') return 1.0;
       return 0.0;
@@ -2786,34 +2796,38 @@
     function buildFullNodeDirectory() {
       const dir = new Map();
       const tasks = BOARD_DATA.tasks || [];
-      let nBlocked = 0, nRunning = 0, nRescue = 0, nQueued = 0, nReady = 0, nArchived = 0;
+      let nBlocked = 0, nRunning = 0, nRescue = 0, nEscalate = 0, nQueued = 0, nReady = 0, nArchived = 0;
 
       // Resolve deterministic collision-free Model -> Planet Species registry across all tasks
       const enrichedForRegistry = tasks.map((t) => ({
         ...t,
         isRescue: Boolean(t.isRescue || /^RESCUE/i.test(String(t.badge || t.statusRaw || ''))),
+        isEscalate: Boolean(t.isEscalate || /^ESCALATE/i.test(String(t.badge || t.statusRaw || ''))),
       }));
       resolveBoardModelSpecs(enrichedForRegistry);
 
       for (const t of tasks) {
         const taskState = getEffectiveTaskState(t);
         const isRescue = Boolean(t.isRescue || /^RESCUE/i.test(String(t.badge || t.statusRaw || '')));
+        const isEscalate = Boolean(t.isEscalate || /^ESCALATE/i.test(String(t.badge || t.statusRaw || '')));
         if (taskState === 'blocked') nBlocked++;
         else if (taskState === 'running') {
           nRunning++;
-          if (isRescue) nRescue++;
+          if (isEscalate) nEscalate++;
+          else if (isRescue) nRescue++;
         }
         else if (taskState === 'queued') nQueued++;
         else if (taskState === 'ready_archive') nReady++;
         else nArchived++;
 
-        const normalizedModel = normalizeModelKey(t.model, { ...t, isRescue });
-        const planetSpec = activeModelRegistry.get(normalizedModel) || getNodePlanetSpec({ ...t, isRescue, normalizedModel });
+        const normalizedModel = normalizeModelKey(t.model, { ...t, isRescue, isEscalate });
+        const planetSpec = activeModelRegistry.get(normalizedModel) || getNodePlanetSpec({ ...t, isRescue, isEscalate, normalizedModel });
 
         dir.set(t.id, {
           ...t,
           taskState,
           isRescue,
+          isEscalate,
           normalizedModel,
           modelDisplay: planetSpec.displayName || displayModelName(t.model, normalizedModel, { ...t, isRescue }),
           planetSpec,
@@ -2866,7 +2880,7 @@
         hasOta: otaOn,
       });
 
-      return { dir, counts: { total: tasks.length, blocked: nBlocked, running: nRunning, rescue: nRescue, queued: nQueued, ready_archive: nReady, archived: nArchived, done_total: doneTotal } };
+      return { dir, counts: { total: tasks.length, blocked: nBlocked, running: nRunning, rescue: nRescue, escalate: nEscalate, queued: nQueued, ready_archive: nReady, archived: nArchived, done_total: doneTotal } };
     }
 
     function chunkArray(arr, maxPerRow) {
@@ -4252,7 +4266,8 @@
       const isBlocked = n.taskState === 'blocked';
       const isQueued = n.taskState === 'queued';
       const isReady = n.taskState === 'ready_archive';
-      const isRescue = Boolean(n.isRescue || /^RESCUE/i.test(String(n.badge || '')));
+      const isEscalate = Boolean(n.isEscalate || /^ESCALATE/i.test(String(n.badge || '')));
+      const isRescue = !isEscalate && Boolean(n.isRescue || /^RESCUE/i.test(String(n.badge || '')));
       const spec = getNodePlanetSpec(n);
       const hasWideRing = Boolean(spec.hasRing);
 
@@ -4261,6 +4276,7 @@
       const fallbackGrad = `url(#${specGradId})`;
       const rimColor = isReady ? '#6ee7b7'
         : isBlocked ? '#fb7185'
+        : isEscalate ? '#f0abfc'
         : isRescue ? '#e879f9'
         : isQueued ? '#fcd34d'
         : (spec.rimCss || '#7dd3fc');
@@ -4297,6 +4313,17 @@
             <text x="0" y="3.8" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">!</text>
           </g>
         `;
+      } else if (isEscalate) {
+        const escTag = (String(n.badge || '').match(/ESCALATE\(([^)]+)\)/i) || [])[1] || 'chief';
+        const pillTxt = `✦ ${escTag}`.slice(0, 10);
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 6.2).toFixed(1)}" fill="none" stroke="#f0abfc" stroke-width="2.0" class="orb-pulse" pointer-events="none" />
+          <circle cx="0" cy="0" r="${(r + 9.4).toFixed(1)}" fill="none" stroke="#fbbf24" stroke-width="1.15" stroke-dasharray="4 3" opacity="0.82" pointer-events="none" />
+          <g transform="translate(${(r * 0.96).toFixed(1)}, ${(-r * 0.92).toFixed(1)})" pointer-events="none">
+            <rect x="-27" y="-8.5" width="54" height="17" rx="8.5" fill="rgba(58, 12, 72, 0.96)" stroke="#f0abfc" stroke-width="1.25" />
+            <text x="0" y="3.2" text-anchor="middle" fill="#fef08a" font-size="8.4" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escHtml(pillTxt)}</text>
+          </g>
+        `;
       } else if (isRescue) {
         const engTag = (String(n.badge || '').match(/RESCUE\(([^)]+)\)/i) || [])[1] || 'rescue';
         const pillTxt = `⚡ ${engTag}`.slice(0, 10);
@@ -4326,7 +4353,7 @@
       const idSize = inRail ? Number((baseIdSize * Math.max(0.84, railScale)).toFixed(1)) : baseIdSize;
       const labelFontSize = inRail ? (railScale <= 0.85 ? 11.2 : 11.8) : 12.2;
       const labelOffsetY = r + (inRail ? (hasWideRing ? 19.5 : 17.5) : (hasWideRing ? 23 : 20));
-      const labelFill = isReady ? '#a7f3d0' : (isRescue ? '#fde68a' : (isQueued ? '#fde68a' : (isBlocked ? '#fecdd3' : '#f8fafc')));
+      const labelFill = isReady ? '#a7f3d0' : (isEscalate ? '#fef08a' : (isRescue ? '#fde68a' : (isQueued ? '#fde68a' : (isBlocked ? '#fecdd3' : '#f8fafc'))));
       const waitHint = (isQueued && n.dependsOn && n.dependsOn.length) ? `等 ${n.dependsOn.join('+')}` : '';
 
       return `
@@ -7108,6 +7135,7 @@
       // Zone 3 Tab 2: Full metadata details
       const stEl = document.getElementById('modal-status');
       const stCls = n.taskState === 'blocked' ? 'status-blocked'
+        : n.isEscalate ? 'status-escalate'
         : n.isRescue ? 'status-rescue'
         : n.taskState === 'running' ? 'status-active'
         : n.taskState === 'queued' ? 'status-waiting'
@@ -7116,7 +7144,7 @@
         : 'status-done';
       stEl.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${stCls}`;
       stEl.textContent = n.taskState === 'ready_archive' ? '✓ 已完成 · 待归档'
-        : (n.taskState === 'archived' ? '已归档 · 黑洞' : (n.isRescue ? `⚡ ${n.badge || 'RESCUE'}` : (n.badge || n.group.toUpperCase())));
+        : (n.taskState === 'archived' ? '已归档 · 黑洞' : (n.isEscalate ? `✦ ${n.badge || 'ESCALATE(chief)'}` : (n.isRescue ? `⚡ ${n.badge || 'RESCUE'}` : (n.badge || n.group.toUpperCase()))));
 
       document.getElementById('modal-project').textContent = n.project || 'Worker';
       document.getElementById('modal-time').textContent = n.time ? `更新 ${n.time}` : '';
@@ -7260,8 +7288,8 @@
           <div class="space-y-2 ${g.key === 'archived' ? 'pt-3 border-t border-indigo-300/15' : ''}">
             <div class="text-xs font-semibold uppercase tracking-wider ${g.color}">${g.title} (${items.length})</div>
             ${hideBody ? '' : `<div class="space-y-2">${items.map(t => {
-              const stCls = t.taskState === 'blocked' ? 'status-blocked' : t.isRescue ? 'status-rescue' : t.taskState === 'running' ? 'status-active' : t.taskState === 'queued' ? 'status-waiting' : t.taskState === 'ready_archive' ? 'status-ready' : 'status-done';
-              const accCls = t.taskState === 'blocked' ? 'accent-blocked' : t.isRescue ? 'accent-rescue' : t.taskState === 'running' ? 'accent-active' : t.taskState === 'queued' ? 'accent-waiting' : t.taskState === 'ready_archive' ? 'accent-ready' : 'accent-done';
+              const stCls = t.taskState === 'blocked' ? 'status-blocked' : t.isEscalate ? 'status-escalate' : t.isRescue ? 'status-rescue' : t.taskState === 'running' ? 'status-active' : t.taskState === 'queued' ? 'status-waiting' : t.taskState === 'ready_archive' ? 'status-ready' : 'status-done';
+              const accCls = t.taskState === 'blocked' ? 'accent-blocked' : t.isEscalate ? 'accent-escalate' : t.isRescue ? 'accent-rescue' : t.taskState === 'running' ? 'accent-active' : t.taskState === 'queued' ? 'accent-waiting' : t.taskState === 'ready_archive' ? 'accent-ready' : 'accent-done';
               const depTag = (t.dependsOn && t.dependsOn.length)
                 ? `<span class="px-2 py-0.5 rounded font-mono text-[11px] border border-amber-400/40 bg-amber-500/10 text-amber-200">等待 ${escHtml(t.dependsOn.join(' + '))}</span>`
                 : '';
@@ -7506,11 +7534,14 @@
         livePill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap status-blocked';
         livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-400 dot-pulse"></span><span>${counts.blocked} 阻塞</span>`;
       } else if (counts.running > 0) {
-        livePill.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${counts.rescue > 0 ? 'status-rescue' : 'status-active'}`;
+        const pillCls = counts.escalate > 0 ? 'status-escalate' : (counts.rescue > 0 ? 'status-rescue' : 'status-active');
+        const dotCls = counts.escalate > 0 ? 'bg-fuchsia-400' : (counts.rescue > 0 ? 'bg-amber-300' : 'bg-sky-400');
+        livePill.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${pillCls}`;
+        const escSuffix = counts.escalate > 0 ? ` · ✦ ${counts.escalate} 总管接管` : '';
         const rescueSuffix = counts.rescue > 0 ? ` · ⚡ ${counts.rescue} 救援` : '';
         const qSuffix = counts.queued > 0 ? ` · ${counts.queued} 排队` : '';
         const rSuffix = counts.ready_archive > 0 ? ` · ${counts.ready_archive} 待归档` : '';
-        livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${counts.rescue > 0 ? 'bg-amber-300' : 'bg-sky-400'} dot-pulse"></span><span>LIVE · ${counts.running} 运转中${rescueSuffix}${qSuffix}${rSuffix}</span>`;
+        livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotCls} dot-pulse"></span><span>LIVE · ${counts.running} 运转中${escSuffix}${rescueSuffix}${qSuffix}${rSuffix}</span>`;
       } else if (counts.ready_archive > 0) {
         livePill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap status-ready';
         livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 dot-pulse"></span><span>✓ ${counts.ready_archive} 已完成待归档</span>`;

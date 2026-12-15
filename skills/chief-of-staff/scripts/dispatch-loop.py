@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import errno
 import fcntl
 import json
 import os
 import pathlib
 import re
+import select
 import shutil
 import signal
 import subprocess
@@ -232,6 +234,201 @@ def update_board(
             subprocess.run(cmd, timeout=10, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:
             pass
+
+
+def _parse_wait_ids(raw: str) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for tok in re.split(r"[\s,]+", (raw or "").strip()):
+        tid = tok.strip("` ")
+        if tid and tid not in seen:
+            seen.add(tid)
+            out.append(tid)
+    return out
+
+
+def read_board_statuses(board_path: pathlib.Path) -> dict[str, str]:
+    """Read {job_id: UPPERCASE_STATUS} safely from BOARD.md under shared flock."""
+    if not board_path.exists():
+        return {}
+    board_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = board_path.with_suffix(board_path.suffix + ".lock")
+    with open(lock_path, "w", encoding="utf-8") as lockf:
+        fcntl.flock(lockf, fcntl.LOCK_SH)
+        try:
+            text = board_path.read_text(encoding="utf-8", errors="ignore")
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
+    statuses: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        parts = [p.strip() for p in line.strip().strip("|").split("|")]
+        if len(parts) < 6 or parts[0] in ("ID", "---") or parts[0].startswith(":---"):
+            continue
+        rid = parts[0].strip("` ")
+        rstatus = parts[4].strip("` ").upper()
+        if rid:
+            statuses[rid] = rstatus
+    return statuses
+
+
+def wait_for_upstream_done(
+    board_path: pathlib.Path,
+    wait_ids: list[str],
+    poll_timeout: int,
+    fail_on_upstream_blocked: bool,
+    board_sync,
+) -> tuple[bool, str]:
+    """Wait at 0.0% CPU (kqueue on macOS, 2s poll fallback) until all wait_ids reach DONE."""
+    deps_label = " + ".join(wait_ids)
+    last_note = f"等待 {deps_label} DONE"
+    board_sync("QUEUED", last_note, init_meta=True)
+
+    def evaluate() -> tuple[str, str]:
+        statuses = read_board_statuses(board_path)
+        if all(dep in statuses and statuses[dep].startswith("DONE") for dep in wait_ids):
+            return "ready", ""
+        failed = [
+            dep
+            for dep in wait_ids
+            if statuses.get(dep, "").startswith(("BLOCKED", "FAILED"))
+        ]
+        if failed:
+            failed_label = ", ".join(failed)
+            if fail_on_upstream_blocked:
+                return "abort_blocked", f"上游 {failed_label} 阻塞/失败，已拦截启动 ({deps_label})"
+            return "wait", f"等待 {deps_label} · 等待上游 {failed_label} 修复完成（已拦截提前启动）"
+        return "wait", f"等待 {deps_label} DONE"
+
+    def maybe_update_note(desired_note: str) -> None:
+        nonlocal last_note
+        if desired_note and desired_note != last_note:
+            last_note = desired_note
+            board_sync("QUEUED", desired_note, init_meta=False)
+
+    start = time.monotonic()
+    outcome, note = evaluate()
+    if outcome == "ready":
+        return True, ""
+    if outcome == "abort_blocked":
+        board_sync("BLOCKED_UPSTREAM", note, init_meta=False)
+        return False, note
+    maybe_update_note(note)
+
+    if hasattr(select, "kqueue"):
+        dir_flags = os.O_EVTONLY if hasattr(os, "O_EVTONLY") else os.O_RDONLY
+        dir_fd = os.open(str(board_path.parent), dir_flags)
+        kq = select.kqueue()
+        file_fd: int | None = None
+        file_ino: tuple[int, int] | None = None
+
+        def sync_file_watch() -> None:
+            nonlocal file_fd, file_ino
+            try:
+                st = board_path.stat()
+                cur_ino = (st.st_dev, st.st_ino)
+            except OSError:
+                cur_ino = None
+            if cur_ino == file_ino:
+                return
+            if file_fd is not None:
+                try:
+                    os.close(file_fd)
+                except OSError:
+                    pass
+                file_fd = None
+            file_ino = cur_ino
+            if cur_ino is not None:
+                try:
+                    ffd = os.open(str(board_path), dir_flags)
+                    fev = select.kevent(
+                        ffd,
+                        filter=select.KQ_FILTER_VNODE,
+                        flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
+                        fflags=(
+                            select.KQ_NOTE_WRITE
+                            | select.KQ_NOTE_RENAME
+                            | select.KQ_NOTE_ATTRIB
+                            | select.KQ_NOTE_DELETE
+                        ),
+                    )
+                    kq.control([fev], 0, 0)
+                    file_fd = ffd
+                except OSError:
+                    file_ino = None
+
+        try:
+            dir_ev = select.kevent(
+                dir_fd,
+                filter=select.KQ_FILTER_VNODE,
+                flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
+                fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_RENAME | select.KQ_NOTE_ATTRIB,
+            )
+            kq.control([dir_ev], 0, 0)
+            sync_file_watch()
+
+            outcome, note = evaluate()
+            if outcome == "ready":
+                return True, ""
+            if outcome == "abort_blocked":
+                board_sync("BLOCKED_UPSTREAM", note, init_meta=False)
+                return False, note
+            maybe_update_note(note)
+
+            while True:
+                if poll_timeout > 0:
+                    remaining = poll_timeout - (time.monotonic() - start)
+                    if remaining <= 0:
+                        timeout_note = f"等待上游 {deps_label} DONE 超时 ({poll_timeout}s)"
+                        board_sync("BLOCKED_UPSTREAM", timeout_note, init_meta=False)
+                        return False, timeout_note
+                    slice_sec = min(remaining, 60.0)
+                else:
+                    slice_sec = 60.0
+                try:
+                    fired = kq.control(None, 8, slice_sec)
+                except OSError as exc:
+                    if exc.errno == errno.EINTR:
+                        continue
+                    raise
+                if fired:
+                    time.sleep(0.15)
+                    sync_file_watch()
+                outcome, note = evaluate()
+                if outcome == "ready":
+                    return True, ""
+                if outcome == "abort_blocked":
+                    board_sync("BLOCKED_UPSTREAM", note, init_meta=False)
+                    return False, note
+                maybe_update_note(note)
+        finally:
+            if file_fd is not None:
+                try:
+                    os.close(file_fd)
+                except OSError:
+                    pass
+            kq.close()
+            os.close(dir_fd)
+    else:
+        while True:
+            if poll_timeout > 0:
+                remaining = poll_timeout - (time.monotonic() - start)
+                if remaining <= 0:
+                    timeout_note = f"等待上游 {deps_label} DONE 超时 ({poll_timeout}s)"
+                    board_sync("BLOCKED_UPSTREAM", timeout_note, init_meta=False)
+                    return False, timeout_note
+                sleep_sec = min(2.0, remaining)
+            else:
+                sleep_sec = 2.0
+            time.sleep(sleep_sec)
+            outcome, note = evaluate()
+            if outcome == "ready":
+                return True, ""
+            if outcome == "abort_blocked":
+                board_sync("BLOCKED_UPSTREAM", note, init_meta=False)
+                return False, note
+            maybe_update_note(note)
 
 
 def run_agy(
@@ -739,6 +936,55 @@ def build_rescue_prompt(
     return "\n\n".join(sections)
 
 
+def build_chief_triage_prompt(
+    original_brief: str,
+    failure_phase: str,
+    failure_tail: str,
+    rescue_history: list[dict[str, str]],
+    git_context: str,
+    primary_engine: str,
+    primary_model: str,
+    rescue_bundle_path: pathlib.Path | str = "",
+    tier_label: str = "Tier-3 Chief-of-Staff Auto-Triage",
+) -> str:
+    bundle_target = str(rescue_bundle_path) if rescue_bundle_path else "<out_dir>/<job_id>_rescue.bundle"
+    if rescue_history:
+        hist_blocks: list[str] = []
+        for idx, item in enumerate(rescue_history, 1):
+            hist_blocks.append(
+                f"### Attempt {idx}: `{item.get('round', '')}` ({item.get('engine_model', '')}) -> {item.get('outcome', '')}\n"
+                f"```\n{tail_text(item.get('tail', ''), 40) or '(no output captured)'}\n```"
+            )
+        rescue_section = "\n\n".join(hist_blocks)
+    else:
+        rescue_section = "(no prior cross-model rescue attempts ran)"
+
+    git_section = (
+        git_context
+        if git_context
+        else "### git status --short / git diff --stat\n```\n(clean working tree or non-git directory)\n```"
+    )
+    sections = [
+        f"# {tier_label}",
+        (
+            "You are the automated Chief-of-Staff Triage Engineer. Do NOT patch only the first error line—"
+            "inspect all sibling files in the same target/module to eliminate the entire class of error in ONE sweep, "
+            "verify cleanly, and leave changes ready for host commit + retry."
+        ),
+        (
+            f"Primary worker (`{primary_engine}` / `{primary_model}`) and prior rescue attempts exhausted at failure phase: "
+            f"**`{failure_phase}`**.\n"
+            f"Do NOT run `git push` (and if sandbox blocks `.git` writes, leave verified edits in the working tree or write "
+            f"a git bundle to `{bundle_target}`; the host dispatcher will auto-commit/adopt and retry verification + post-cmd)."
+        ),
+        f"## Failing Phase (`{failure_phase}`) — Last 80 Lines\n```\n{tail_text(failure_tail, 80) or '(no error output captured)'}\n```",
+        "## Prior Cross-Model Rescue Attempt(s) (Do NOT Repeat Partial 1-File Fixes)\n" + rescue_section,
+        "## Current Workspace Git State (`git status --short` & `git diff --stat`)\n" + git_section,
+        "## Original Task Brief\n" + original_brief,
+    ]
+    return "\n\n".join(sections)
+
+
 def run_single_engine_turn(
     engine: str,
     model: str,
@@ -1028,6 +1274,56 @@ def main() -> int:
         default=2,
         help="Max cross-model rescue rounds for --post-cmd failures (default: 2: e.g. conflict then build error)",
     )
+    ap.add_argument(
+        "--wait-for-done",
+        default="",
+        help="Comma-separated upstream job IDs in BOARD.md that must all reach DONE before starting",
+    )
+    ap.add_argument(
+        "--wait-poll-timeout",
+        type=int,
+        default=0,
+        help="Max seconds to wait for --wait-for-done (0 = wait indefinitely until DONE or upstream abort)",
+    )
+    ap.add_argument(
+        "--fail-on-upstream-blocked",
+        action="store_true",
+        help="Exit rc=4 (BLOCKED_UPSTREAM) if any --wait-for-done upstream hits BLOCKED/FAILED instead of waiting",
+    )
+    ap.add_argument(
+        "--no-chief-escalate",
+        action="store_true",
+        help="Disable built-in Tier-3 Chief-of-Staff auto-triage (ESCALATE(chief)) before marking BLOCKED_NEEDS_HUMAN",
+    )
+    ap.add_argument(
+        "--chief-engine",
+        choices=["agy", "codex", "claude", "opencode"],
+        default=os.environ.get("COSMOS_CHIEF_ENGINE", "agy").strip() or "agy",
+        help="CLI engine for Tier-3 ESCALATE(chief) auto-triage (default: COSMOS_CHIEF_ENGINE or agy)",
+    )
+    ap.add_argument(
+        "--chief-model",
+        default=os.environ.get("COSMOS_CHIEF_MODEL", "").strip(),
+        help="Model ID for Tier-3 ESCALATE(chief) auto-triage (defaults to engine fallback model)",
+    )
+    ap.add_argument("--chief-effort", default="", help="Optional reasoning effort for Tier-3 ESCALATE(chief)")
+    ap.add_argument(
+        "--chief-timeout",
+        type=int,
+        default=720,
+        help="Timeout in seconds for Tier-3/4 escalation turns (default: 720)",
+    )
+    ap.add_argument(
+        "--hard-blocker-model",
+        default="",
+        help="Optional Tier-4 deadlock model invoked ONLY if Tier-3 chief triage fails",
+    )
+    ap.add_argument(
+        "--hard-blocker-engine",
+        choices=["agy", "codex", "claude", "opencode"],
+        default="agy",
+        help="CLI engine for optional Tier-4 --hard-blocker-model (default: agy)",
+    )
     args = ap.parse_args()
 
     board = pathlib.Path(args.board)
@@ -1050,14 +1346,28 @@ def main() -> int:
             renderer_path=args.renderer,
         )
 
+    wait_ids = _parse_wait_ids(args.wait_for_done)
+    if wait_ids:
+        ok_wait, _wait_err = wait_for_upstream_done(
+            board_path=board,
+            wait_ids=wait_ids,
+            poll_timeout=args.wait_poll_timeout,
+            fail_on_upstream_blocked=args.fail_on_upstream_blocked,
+            board_sync=board_sync,
+        )
+        if not ok_wait:
+            return 4
+
     board_sync("RUNNING", "Started detached self-healing worker", init_meta=True)
 
     rescued_note = ""
     rescue_used = False
     post_rescue_count = 0
+    rescue_history: list[dict[str, str]] = []
+    last_rescue_meta: dict[str, str] | None = None
 
     def attempt_cross_model_rescue(stage: str, failure_tail: str, primary_summary: str) -> tuple[bool, str, str]:
-        nonlocal sid, rescued_note, rescue_used, post_rescue_count
+        nonlocal sid, rescued_note, rescue_used, post_rescue_count, last_rescue_meta
         is_post_stage = stage == "post_cmd_failed"
         if is_post_stage:
             if post_rescue_count >= max(0, args.max_post_rescues):
@@ -1176,12 +1486,30 @@ def main() -> int:
                     if vrc == 0:
                         sid = rescue_sid or sid
                         rescued_note = f"Rescued by {fb_engine}/{fb_model}"
+                        last_rescue_meta = {
+                            "round": round_tag,
+                            "engine_model": f"{fb_engine}/{fb_model}",
+                            "resp": tail_text(r_resp, 25),
+                        }
                         return True, sid, rescued_note
                     last_rescue_log_name = v_log.name
                     curr_tail = tail_text(vout, 80)
+                    rescue_history.append(
+                        {
+                            "round": round_tag,
+                            "engine_model": f"{fb_engine}/{fb_model}",
+                            "outcome": f"verify failed rc={vrc}",
+                            "tail": f"{tail_text(r_resp, 20)}\n[verify]\n{tail_text(vout, 30)}".strip(),
+                        }
+                    )
                     continue
                 sid = rescue_sid or sid
                 rescued_note = f"Rescued by {fb_engine}/{fb_model}"
+                last_rescue_meta = {
+                    "round": round_tag,
+                    "engine_model": f"{fb_engine}/{fb_model}",
+                    "resp": tail_text(r_resp, 25),
+                }
                 return True, sid, rescued_note
 
             try:
@@ -1189,6 +1517,14 @@ def main() -> int:
             except OSError:
                 r_raw = ""
             curr_tail = tail_text(f"{r_raw}\n{r_resp}".strip(), 80)
+            rescue_history.append(
+                {
+                    "round": round_tag,
+                    "engine_model": f"{fb_engine}/{fb_model}",
+                    "outcome": f"worker failed rc={r_rc}",
+                    "tail": curr_tail,
+                }
+            )
 
         dirty_count = count_dirty_files(cwd)
         dirty_hint = f", {dirty_count} uncommitted file(s) in worktree" if dirty_count > 0 else ""
@@ -1199,8 +1535,147 @@ def main() -> int:
             f"{primary_summary}; rescue {fb_engine}/{fb_model} failed{resume_hint}{dirty_hint} (see {last_rescue_log_name})",
         )
 
+    def attempt_chief_escalation(failure_phase: str, failure_tail: str, prior_summary: str) -> tuple[bool, str]:
+        nonlocal sid
+        if args.no_chief_escalate:
+            return False, prior_summary
+
+        chief_engine = args.chief_engine
+        chief_model = (args.chief_model or "").strip() or FALLBACK_DEFAULT_MODELS.get(chief_engine, "")
+
+        def run_escalation_tier(
+            tier_status: str,
+            tier_note: str,
+            eng: str,
+            mdl: str,
+            eff: str,
+            suffix: str,
+            tier_label: str,
+            cur_tail: str,
+        ) -> tuple[bool, str, str]:
+            nonlocal sid
+            if shutil.which(eng) is None:
+                skip_msg = f"{tier_status} skipped: CLI '{eng}' not found on PATH"
+                (out_dir / f"{args.job_id}_{suffix}_skipped.log").write_text(skip_msg + "\n", encoding="utf-8")
+                return False, skip_msg, cur_tail
+
+            board_sync(tier_status, tier_note)
+            bundle_path = out_dir / f"{args.job_id}_rescue.bundle"
+            if bundle_path.is_file():
+                try:
+                    bundle_path.unlink()
+                except OSError:
+                    pass
+            triage_start_ts = time.time()
+            triage_prompt = build_chief_triage_prompt(
+                original_brief=prompt,
+                failure_phase=failure_phase,
+                failure_tail=cur_tail,
+                rescue_history=rescue_history,
+                git_context=collect_git_context(cwd),
+                primary_engine=args.engine,
+                primary_model=args.model,
+                rescue_bundle_path=bundle_path,
+                tier_label=tier_label,
+            )
+            c_rc, c_sid, _c_reason, c_resp, c_log_path = run_single_engine_turn(
+                engine=eng,
+                model=mdl,
+                effort=eff,
+                cwd=cwd,
+                prompt=triage_prompt,
+                out_dir=out_dir,
+                job_id=args.job_id,
+                suffix=suffix,
+                timeout=args.chief_timeout,
+                add_dirs=args.add_dir,
+                resume_id="",
+            )
+            try:
+                c_raw = c_log_path.read_text(encoding="utf-8", errors="replace") if c_log_path.exists() else ""
+            except OSError:
+                c_raw = ""
+            c_tail = tail_text(f"{c_raw}\n{c_resp}".strip(), 80)
+            if c_rc != 0:
+                return False, f"{tier_status} failed rc={c_rc} (see {c_log_path.name})", c_tail
+
+            adopt_rescue_git_state(
+                cwd=cwd,
+                out_dir=out_dir,
+                job_id=args.job_id,
+                fallback_model=mdl or eng,
+                rescue_start_ts=triage_start_ts,
+                is_post_stage=True,
+                auto_commit_rescue=not args.no_auto_commit_rescue,
+            )
+
+            if args.verify_cmd:
+                board_sync("VERIFYING", f"Verifying {tier_status} ({eng}/{mdl})")
+                v_log = out_dir / f"{args.job_id}_{suffix}_verify.log"
+                vrc, vout = run_shell(args.verify_cmd, cwd, v_log)
+                if vrc != 0:
+                    return False, f"{tier_status} verify failed rc={vrc} (see {v_log.name})", tail_text(vout, 80)
+
+            if args.post_cmd:
+                board_sync("FINALIZING", f"Retrying post-cmd after {tier_status}")
+                p_log = out_dir / f"{args.job_id}_{suffix}_post.log"
+                prc, pout = run_shell(args.post_cmd, cwd, p_log, timeout=args.post_timeout)
+                if prc != 0:
+                    return False, f"{tier_status} post-cmd failed rc={prc} (see {p_log.name})", tail_text(pout, 80)
+
+            sid = c_sid or sid
+            return True, sid, ""
+
+        ok_t3, t3_info, t3_tail = run_escalation_tier(
+            tier_status="ESCALATE(chief)",
+            tier_note=f"Tier-3 auto-triage ({chief_engine}/{chief_model}) after {failure_phase}",
+            eng=chief_engine,
+            mdl=chief_model,
+            eff=args.chief_effort,
+            suffix="chief_triage",
+            tier_label="Tier-3 Chief-of-Staff Auto-Triage",
+            cur_tail=failure_tail,
+        )
+        if ok_t3:
+            board_sync("DONE", f"Healed by ESCALATE(chief) (sid={t3_info[:8]})")
+            return True, "Healed by ESCALATE(chief)"
+
+        rescue_history.append(
+            {
+                "round": "ESCALATE(chief)",
+                "engine_model": f"{chief_engine}/{chief_model}",
+                "outcome": t3_info,
+                "tail": t3_tail,
+            }
+        )
+
+        hb_model = (args.hard_blocker_model or "").strip()
+        if hb_model:
+            hb_engine = args.hard_blocker_engine
+            ok_t4, t4_info, _t4_tail = run_escalation_tier(
+                tier_status="ESCALATE(hard-blocker)",
+                tier_note=f"Tier-4 deadlock rescue ({hb_engine}/{hb_model}) after ESCALATE(chief) failed",
+                eng=hb_engine,
+                mdl=hb_model,
+                eff="",
+                suffix="hard_blocker",
+                tier_label="Tier-4 Hard-Blocker Deadlock Rescue",
+                cur_tail=t3_tail or failure_tail,
+            )
+            if ok_t4:
+                board_sync("DONE", f"Healed by ESCALATE(hard-blocker) ({hb_model}, sid={t4_info[:8]})")
+                return True, "Healed by ESCALATE(hard-blocker)"
+            final_err = t4_info
+        else:
+            final_err = t3_info
+
+        dirty_count = count_dirty_files(cwd)
+        dirty_hint = f", {dirty_count} uncommitted file(s) in worktree" if dirty_count > 0 else ""
+        return False, f"{prior_summary}; {final_err}{dirty_hint}"
+
     rc, sid, _, main_reason, main_tail = run_worker_with_timeout_resume(args, prompt, "main", args.resume_id)
     skip_initial_verify = False
+    healed_via_escalation = False
     if rc != 0:
         is_timeout = rc in (3, 124) or main_reason == "print_timeout"
         stage = "timeout" if is_timeout else "worker_error"
@@ -1210,7 +1685,10 @@ def main() -> int:
             primary_summary=f"Worker failed rc={rc} (sid={sid[:8]})",
         )
         if not ok_rescue:
-            board_sync(f"BLOCKED_NEEDS_HUMAN(rc={rc})", rescue_detail)
+            ok_esc, esc_detail = attempt_chief_escalation("primary_failed", main_tail, rescue_detail)
+            if ok_esc:
+                return 0
+            board_sync(f"BLOCKED_NEEDS_HUMAN(rc={rc})", esc_detail)
             return rc
         skip_initial_verify = True
 
@@ -1234,7 +1712,11 @@ def main() -> int:
                     )
                     if ok_rescue:
                         return True
-                    board_sync("BLOCKED_NEEDS_HUMAN", rescue_detail)
+                    ok_esc, esc_detail = attempt_chief_escalation("verify_cmd", last_vout, rescue_detail)
+                    if ok_esc:
+                        healed_via_escalation = True
+                        return True
+                    board_sync("BLOCKED_NEEDS_HUMAN", esc_detail)
                 else:
                     board_sync(
                         "BLOCKED_NEEDS_HUMAN",
@@ -1261,7 +1743,12 @@ def main() -> int:
                     )
                     if ok_rescue:
                         return True
-                    board_sync("BLOCKED_NEEDS_HUMAN", rescue_detail)
+                    combined_vfail = f"{last_vout}\n\n[auto-fix worker rc={frc}]\n{ftail}"
+                    ok_esc, esc_detail = attempt_chief_escalation("verify_cmd", combined_vfail, rescue_detail)
+                    if ok_esc:
+                        healed_via_escalation = True
+                        return True
+                    board_sync("BLOCKED_NEEDS_HUMAN", esc_detail)
                 else:
                     board_sync("BLOCKED_NEEDS_HUMAN", f"Auto-fix worker failed (rc={frc})")
                 return False
@@ -1269,6 +1756,8 @@ def main() -> int:
 
     if not skip_initial_verify and not verify_loop("r0", allow_rescue=True):
         return 1
+    if healed_via_escalation:
+        return 0
 
     review_mode = "deepseek" if args.review_deepseek else ("codex" if args.review_codex else "")
     if review_mode:
@@ -1323,15 +1812,28 @@ def main() -> int:
         prc, pout = run_shell(args.post_cmd, cwd, post_log, timeout=args.post_timeout)
         while prc != 0:
             fail_summary = f"post-cmd failed rc={prc} (see {post_log.name})"
+            if last_rescue_meta is not None:
+                rescue_history.append(
+                    {
+                        "round": last_rescue_meta["round"],
+                        "engine_model": last_rescue_meta["engine_model"],
+                        "outcome": f"post_cmd failed rc={prc}",
+                        "tail": f"{last_rescue_meta['resp']}\n[post_cmd]\n{tail_text(pout, 40)}".strip(),
+                    }
+                )
+                last_rescue_meta = None
             can_rescue_post = (
                 not args.no_fallback
                 and not args.no_rescue_post_cmd
                 and post_rescue_count < max(0, args.max_post_rescues)
             )
             if not can_rescue_post:
+                ok_esc, esc_detail = attempt_chief_escalation("post_cmd", tail_text(pout, 80), f"{rescue_prefix}{fail_summary}")
+                if ok_esc:
+                    return 0
                 dirty_count = count_dirty_files(cwd)
-                dirty_hint = f" ({dirty_count} uncommitted file(s) in worktree)" if dirty_count > 0 else ""
-                board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{fail_summary}{dirty_hint}")
+                dirty_hint = f" ({dirty_count} uncommitted file(s) in worktree)" if dirty_count > 0 and "uncommitted file(s)" not in esc_detail else ""
+                board_sync("BLOCKED_NEEDS_HUMAN", f"{esc_detail}{dirty_hint}")
                 return prc
             ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
                 stage="post_cmd_failed",
@@ -1339,7 +1841,10 @@ def main() -> int:
                 primary_summary=fail_summary,
             )
             if not ok_rescue:
-                board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{rescue_detail}")
+                ok_esc, esc_detail = attempt_chief_escalation("post_cmd", tail_text(pout, 80), f"{rescue_prefix}{rescue_detail}")
+                if ok_esc:
+                    return 0
+                board_sync("BLOCKED_NEEDS_HUMAN", esc_detail)
                 return prc
             post_log = out_dir / f"{args.job_id}_post_retry_{post_rescue_count}.log"
             board_sync("FINALIZING", f"Retrying post-cmd (#{post_rescue_count}) after {rescued_note}")

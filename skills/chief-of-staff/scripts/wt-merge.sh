@@ -270,7 +270,7 @@ if ! git -C "$WT" rebase "$MAIN_BRANCH"; then
     attempt=$((attempt + 1))
     if (( attempt > 10 )); then
       git -C "$WT" rebase --abort >/dev/null 2>&1 || true
-      die "exceeded max (10) pbxproj rebase-continue retries in $WT; aborted"
+      die "exceeded max (10) auto-resolve rebase-continue retries in $WT; aborted"
     fi
 
     conflicts="$(git -C "$WT" diff --name-only --diff-filter=U)"
@@ -279,33 +279,165 @@ if ! git -C "$WT" rebase "$MAIN_BRANCH"; then
       die "rebase stopped in $WT without unmerged files; aborted"
     fi
 
-    all_pbx=1
+    all_auto=1
     pbx_files=()
+    xcstrings_files=()
     while IFS= read -r f; do
       [[ -z "$f" ]] && continue
       if [[ "$f" == *.xcodeproj/project.pbxproj ]]; then
         pbx_files+=("$f")
+      elif [[ "$f" == *.xcstrings ]]; then
+        xcstrings_files+=("$f")
       else
-        all_pbx=0
+        all_auto=0
         break
       fi
     done <<< "$conflicts"
 
-    if (( all_pbx == 1 && ${#pbx_files[@]} > 0 )) && [[ -f "$WT/project.yml" ]] && command -v xcodegen >/dev/null 2>&1 && command -v plutil >/dev/null 2>&1; then
-      for pbx in "${pbx_files[@]}"; do
-        git -C "$WT" checkout --ours -- "$pbx"
-      done
-      if ! (cd "$WT" && xcodegen generate -q); then
-        git -C "$WT" rebase --abort >/dev/null 2>&1 || true
-        die "xcodegen generate -q failed during rebase auto-resolve; aborted"
+    pbx_ready=1
+    if (( ${#pbx_files[@]} > 0 )); then
+      if [[ ! -f "$WT/project.yml" ]] || ! command -v xcodegen >/dev/null 2>&1 || ! command -v plutil >/dev/null 2>&1; then
+        pbx_ready=0
       fi
-      for pbx in "${pbx_files[@]}"; do
-        if ! plutil -lint "$WT/$pbx" >/dev/null; then
+    fi
+
+    if (( all_auto == 1 && pbx_ready == 1 && (${#pbx_files[@]} + ${#xcstrings_files[@]}) > 0 )); then
+      for xc in "${xcstrings_files[@]}"; do
+        if ! python3 - "$WT" "$xc" <<'PY'
+import json
+import pathlib
+import subprocess
+import sys
+
+wt_dir = pathlib.Path(sys.argv[1])
+rel_path = sys.argv[2]
+
+ls_proc = subprocess.run(
+    ["git", "-C", str(wt_dir), "ls-files", "-u", "--", rel_path],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    check=False,
+)
+if ls_proc.returncode != 0:
+    sys.stderr.write(f"[wt-merge] xcstrings ls-files failed for {rel_path}\n")
+    sys.exit(1)
+
+stages = set()
+for line in ls_proc.stdout.splitlines():
+    meta = line.split("\t", 1)[0].split()
+    if len(meta) >= 3:
+        stages.add(meta[2])
+
+if "2" not in stages or "3" not in stages:
+    sys.stderr.write(f"[wt-merge] xcstrings delete/modify conflict for {rel_path}; aborting\n")
+    sys.exit(1)
+
+
+def read_stage(stage: str):
+    proc = subprocess.run(
+        ["git", "-C", str(wt_dir), "show", f":{stage}:{rel_path}"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise ValueError(f"git show :{stage}:{rel_path} failed")
+    data = json.loads(proc.stdout)
+    if not isinstance(data, dict) or not isinstance(data.get("strings"), dict):
+        raise ValueError(f"invalid xcstrings schema in :{stage}:{rel_path}")
+    return data
+
+
+try:
+    ours = read_stage("2")
+    theirs = read_stage("3")
+    base = read_stage("1") if "1" in stages else None
+except Exception as exc:
+    sys.stderr.write(f"[wt-merge] xcstrings parse error ({rel_path}): {exc}\n")
+    sys.exit(1)
+
+for key in ("sourceLanguage", "version"):
+    vals = [d.get(key) for d in (base, ours, theirs) if d is not None]
+    if len(set(json.dumps(v, sort_keys=True) for v in vals)) > 1:
+        sys.stderr.write(f"[wt-merge] xcstrings top-level '{key}' conflict in {rel_path}\n")
+        sys.exit(1)
+
+extra_keys = set(ours.keys()) | set(theirs.keys()) | (set(base.keys()) if base is not None else set())
+extra_keys.discard("strings")
+for key in extra_keys:
+    vals = [d.get(key) for d in (base, ours, theirs) if d is not None]
+    if len(set(json.dumps(v, sort_keys=True) for v in vals)) > 1:
+        sys.stderr.write(f"[wt-merge] xcstrings metadata '{key}' conflict in {rel_path}\n")
+        sys.exit(1)
+
+base_strings = base["strings"] if base is not None else {}
+ours_strings = ours["strings"]
+theirs_strings = theirs["strings"]
+merged_strings = {}
+
+for k in sorted(set(base_strings) | set(ours_strings) | set(theirs_strings)):
+    in_b = k in base_strings
+    in_o = k in ours_strings
+    in_t = k in theirs_strings
+    b_val = base_strings.get(k)
+    o_val = ours_strings.get(k)
+    t_val = theirs_strings.get(k)
+
+    if in_o and in_t and o_val == t_val:
+        merged_strings[k] = o_val
+    elif not in_b:
+        if in_o and not in_t:
+            merged_strings[k] = o_val
+        elif in_t and not in_o:
+            merged_strings[k] = t_val
+        else:
+            sys.stderr.write(f"[wt-merge] xcstrings key conflict on added key '{k}' in {rel_path}\n")
+            sys.exit(1)
+    else:
+        if in_o and o_val == b_val:
+            if in_t:
+                merged_strings[k] = t_val
+        elif in_t and t_val == b_val:
+            if in_o:
+                merged_strings[k] = o_val
+        else:
+            sys.stderr.write(f"[wt-merge] xcstrings key conflict on '{k}' in {rel_path}\n")
+            sys.exit(1)
+
+merged_doc = dict(ours)
+merged_doc["strings"] = merged_strings
+out_text = json.dumps(merged_doc, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+json.loads(out_text)
+(wt_dir / rel_path).write_text(out_text, encoding="utf-8")
+PY
+        then
           git -C "$WT" rebase --abort >/dev/null 2>&1 || true
-          die "plutil -lint failed for $pbx during rebase auto-resolve; aborted"
+          echo "[wt-merge] REBASE_CONFLICT in $WT (aborted):" >&2
+          echo "$conflicts" >&2
+          exit 1
         fi
-        git -C "$WT" add -- "$pbx"
+        git -C "$WT" add -- "$xc"
       done
+
+      if (( ${#pbx_files[@]} > 0 )); then
+        for pbx in "${pbx_files[@]}"; do
+          git -C "$WT" checkout --ours -- "$pbx"
+        done
+        if ! (cd "$WT" && xcodegen generate -q); then
+          git -C "$WT" rebase --abort >/dev/null 2>&1 || true
+          die "xcodegen generate -q failed during rebase auto-resolve; aborted"
+        fi
+        for pbx in "${pbx_files[@]}"; do
+          if ! plutil -lint "$WT/$pbx" >/dev/null; then
+            git -C "$WT" rebase --abort >/dev/null 2>&1 || true
+            die "plutil -lint failed for $pbx during rebase auto-resolve; aborted"
+          fi
+          git -C "$WT" add -- "$pbx"
+        done
+      fi
+
       if GIT_EDITOR=true git -C "$WT" rebase --continue; then
         break
       fi

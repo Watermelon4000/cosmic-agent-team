@@ -526,6 +526,24 @@ def collect_git_context(cwd: pathlib.Path) -> str:
     return "\n\n".join(parts)
 
 
+def count_dirty_files(cwd: pathlib.Path) -> int:
+    """Return count of modified/untracked files in cwd when inside a git worktree."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), "status", "--porcelain"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return 0
+    if proc.returncode != 0:
+        return 0
+    return sum(1 for ln in proc.stdout.splitlines() if ln.strip())
+
+
 def _git_path(cwd: pathlib.Path, rel: str) -> pathlib.Path | None:
     try:
         proc = subprocess.run(
@@ -987,11 +1005,29 @@ def main() -> int:
     ap.add_argument("--no-rescue-post-cmd", action="store_true", help="Disable automatic cross-model rescue on --post-cmd failure")
     ap.add_argument("--no-auto-commit-rescue", action="store_true", help="Disable host-side auto-commit of uncommitted rescue edits")
     ap.add_argument("--max-rescue-attempts", type=int, default=1, help="Max cross-model rescue attempts (default: 1)")
+    ap.add_argument(
+        "--max-rescue-timeout-resumes",
+        type=int,
+        default=1,
+        help="Auto-resume attempts when a rescue worker hits per-turn timeout (default: 1)",
+    )
     ap.add_argument("--review-codex", action="store_true", help="Enable optional Codex read-only diff review")
     ap.add_argument("--review-deepseek", action="store_true", help="Enable optional OpenCode read-only diff review")
     ap.add_argument("--review-model", default="", help="Model override for optional diff reviewer")
     ap.add_argument("--max-review-fixes", type=int, default=2, help="Auto-fix rounds on review BLOCKED (default: 2)")
     ap.add_argument("--post-cmd", default="", help="Shell command executed after verification (e.g. commit/merge/preview)")
+    ap.add_argument(
+        "--post-timeout",
+        type=int,
+        default=1800,
+        help="Timeout in seconds for --post-cmd (default: 1800, avoids false timeout while waiting on flock/build locks)",
+    )
+    ap.add_argument(
+        "--max-post-rescues",
+        type=int,
+        default=2,
+        help="Max cross-model rescue rounds for --post-cmd failures (default: 2: e.g. conflict then build error)",
+    )
     args = ap.parse_args()
 
     board = pathlib.Path(args.board)
@@ -1018,13 +1054,13 @@ def main() -> int:
 
     rescued_note = ""
     rescue_used = False
-    post_rescue_used = False
+    post_rescue_count = 0
 
     def attempt_cross_model_rescue(stage: str, failure_tail: str, primary_summary: str) -> tuple[bool, str, str]:
-        nonlocal sid, rescued_note, rescue_used, post_rescue_used
+        nonlocal sid, rescued_note, rescue_used, post_rescue_count
         is_post_stage = stage == "post_cmd_failed"
         if is_post_stage:
-            if post_rescue_used:
+            if post_rescue_count >= max(0, args.max_post_rescues):
                 return False, sid, primary_summary
         elif rescue_used:
             return False, sid, primary_summary
@@ -1038,18 +1074,24 @@ def main() -> int:
             return False, sid, f"{primary_summary} ({skip_msg})"
 
         if is_post_stage:
-            post_rescue_used = True
+            post_rescue_count += 1
+            post_round = post_rescue_count
         else:
             rescue_used = True
+            post_round = 0
         curr_tail = failure_tail
         rescue_sid = ""
         last_rescue_log_name = ""
         suffix_prefix = "post_rescue" if is_post_stage else "rescue"
+        bundle_path = out_dir / f"{args.job_id}_rescue.bundle"
+        max_resumes = max(0, args.max_rescue_timeout_resumes)
+        timed_out_or_resumed = False
 
-        for r_attempt in range(1, args.max_rescue_attempts + 1):
+        for r_attempt in range(1, max(1, args.max_rescue_attempts) + 1):
+            round_tag = f"post#{post_round}.{r_attempt}" if is_post_stage else f"#{r_attempt}"
             board_sync(
                 f"RESCUE({fb_engine})",
-                f"Auto-escalated after {stage} ({args.engine}/{args.model}) -> {fb_engine}/{fb_model} (#{r_attempt})",
+                f"Auto-escalated after {stage} ({args.engine}/{args.model}) -> {fb_engine}/{fb_model} ({round_tag})",
             )
             git_ctx = collect_git_context(cwd)
             rescue_prompt = build_rescue_prompt(
@@ -1059,23 +1101,64 @@ def main() -> int:
                 git_context=git_ctx,
                 primary_engine=args.engine,
                 primary_model=args.model,
-                rescue_bundle_path=out_dir / f"{args.job_id}_rescue.bundle",
+                rescue_bundle_path=bundle_path,
             )
+            if bundle_path.is_file():
+                try:
+                    bundle_path.unlink()
+                except OSError:
+                    pass
             rescue_start_ts = time.time()
-            r_rc, rescue_sid, _r_reason, r_resp, r_log_path = run_single_engine_turn(
-                engine=fb_engine,
-                model=fb_model,
-                effort=fb_effort,
-                cwd=cwd,
-                prompt=rescue_prompt,
-                out_dir=out_dir,
-                job_id=args.job_id,
-                suffix=f"{suffix_prefix}_{r_attempt}",
-                timeout=args.timeout,
-                add_dirs=args.add_dir,
-                resume_id="",
-            )
-            last_rescue_log_name = r_log_path.name
+            if is_post_stage:
+                base_suffix = f"{suffix_prefix}_{post_round}" if args.max_rescue_attempts <= 1 else f"{suffix_prefix}_{post_round}_{r_attempt}"
+            else:
+                base_suffix = f"{suffix_prefix}_{r_attempt}"
+
+            curr_r_prompt = rescue_prompt
+            curr_r_sid = ""
+            r_rc = 1
+            r_resp = ""
+            r_log_path = out_dir / f"{args.job_id}_{base_suffix}.log"
+
+            for r_resume_try in range(max_resumes + 1):
+                turn_suffix = base_suffix if r_resume_try == 0 else f"{base_suffix}_t{r_resume_try}"
+                if r_resume_try > 0:
+                    board_sync(
+                        f"RESCUE_RESUME({r_resume_try}/{max_resumes})",
+                        f"Auto-resuming {fb_engine} {curr_r_sid[:8]} after rescue timeout",
+                    )
+                    curr_r_prompt = (
+                        "Your previous rescue turn timed out while working. Continue right where you left off "
+                        "using your warm context: complete all remaining edits/verification "
+                        f"(or export a git bundle to `{bundle_path}` if `.git` writes are blocked) "
+                        "and return a concise summary."
+                    )
+                r_rc, new_r_sid, r_reason, r_resp, r_log_path = run_single_engine_turn(
+                    engine=fb_engine,
+                    model=fb_model,
+                    effort=fb_effort,
+                    cwd=cwd,
+                    prompt=curr_r_prompt,
+                    out_dir=out_dir,
+                    job_id=args.job_id,
+                    suffix=turn_suffix,
+                    timeout=args.timeout,
+                    add_dirs=args.add_dir,
+                    resume_id=curr_r_sid,
+                )
+                if new_r_sid:
+                    curr_r_sid = new_r_sid
+                    rescue_sid = new_r_sid
+                last_rescue_log_name = r_log_path.name
+                if r_rc == 0:
+                    break
+                r_is_timeout = r_rc in (3, 124) or r_reason == "print_timeout"
+                if r_is_timeout:
+                    timed_out_or_resumed = True
+                if r_is_timeout and curr_r_sid and r_resume_try < max_resumes:
+                    continue
+                break
+
             if r_rc == 0:
                 adopt_rescue_git_state(
                     cwd=cwd,
@@ -1087,8 +1170,8 @@ def main() -> int:
                     auto_commit_rescue=not args.no_auto_commit_rescue,
                 )
                 if args.verify_cmd:
-                    board_sync("VERIFYING", f"Verifying rescue by {fb_engine}/{fb_model} (#{r_attempt})")
-                    v_log = out_dir / f"{args.job_id}_{suffix_prefix}_{r_attempt}_verify.log"
+                    board_sync("VERIFYING", f"Verifying rescue by {fb_engine}/{fb_model} ({round_tag})")
+                    v_log = out_dir / f"{args.job_id}_{base_suffix}_verify.log"
                     vrc, vout = run_shell(args.verify_cmd, cwd, v_log)
                     if vrc == 0:
                         sid = rescue_sid or sid
@@ -1107,10 +1190,13 @@ def main() -> int:
                 r_raw = ""
             curr_tail = tail_text(f"{r_raw}\n{r_resp}".strip(), 80)
 
+        dirty_count = count_dirty_files(cwd)
+        dirty_hint = f", {dirty_count} uncommitted file(s) in worktree" if dirty_count > 0 else ""
+        resume_hint = " after timeout-resume" if timed_out_or_resumed else ""
         return (
             False,
             rescue_sid or sid,
-            f"{primary_summary}; rescue {fb_engine}/{fb_model} also failed (see {last_rescue_log_name})",
+            f"{primary_summary}; rescue {fb_engine}/{fb_model} failed{resume_hint}{dirty_hint} (see {last_rescue_log_name})",
         )
 
     rc, sid, _, main_reason, main_tail = run_worker_with_timeout_resume(args, prompt, "main", args.resume_id)
@@ -1233,31 +1319,33 @@ def main() -> int:
     rescue_prefix = f"{rescued_note} · " if rescued_note else ""
     if args.post_cmd:
         board_sync("FINALIZING", "Running post-cmd (commit/merge/preview)")
-        prc, pout = run_shell(args.post_cmd, cwd, out_dir / f"{args.job_id}_post.log")
-        if prc != 0:
-            fail_summary = f"post-cmd failed rc={prc} (see {args.job_id}_post.log)"
-            if not args.no_fallback and not args.no_rescue_post_cmd:
-                ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
-                    stage="post_cmd_failed",
-                    failure_tail=tail_text(pout, 80),
-                    primary_summary=fail_summary,
-                )
-                if ok_rescue:
-                    board_sync("FINALIZING", f"Retrying post-cmd after {rescued_note}")
-                    prc, pout = run_shell(args.post_cmd, cwd, out_dir / f"{args.job_id}_post_retry.log")
-                    if prc == 0:
-                        last_line = next((ln.strip() for ln in reversed(pout.splitlines()) if ln.strip()), "Completed")
-                        board_sync("DONE", f"{rescued_note} · {last_line} (sid={sid[:8]})")
-                        return 0
-                    board_sync(
-                        "BLOCKED_NEEDS_HUMAN",
-                        f"{rescued_note} · post-cmd retry failed rc={prc} (see {args.job_id}_post_retry.log)",
-                    )
-                    return prc
+        post_log = out_dir / f"{args.job_id}_post.log"
+        prc, pout = run_shell(args.post_cmd, cwd, post_log, timeout=args.post_timeout)
+        while prc != 0:
+            fail_summary = f"post-cmd failed rc={prc} (see {post_log.name})"
+            can_rescue_post = (
+                not args.no_fallback
+                and not args.no_rescue_post_cmd
+                and post_rescue_count < max(0, args.max_post_rescues)
+            )
+            if not can_rescue_post:
+                dirty_count = count_dirty_files(cwd)
+                dirty_hint = f" ({dirty_count} uncommitted file(s) in worktree)" if dirty_count > 0 else ""
+                board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{fail_summary}{dirty_hint}")
+                return prc
+            ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
+                stage="post_cmd_failed",
+                failure_tail=tail_text(pout, 80),
+                primary_summary=fail_summary,
+            )
+            if not ok_rescue:
                 board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{rescue_detail}")
                 return prc
-            board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{fail_summary}")
-            return prc
+            post_log = out_dir / f"{args.job_id}_post_retry_{post_rescue_count}.log"
+            board_sync("FINALIZING", f"Retrying post-cmd (#{post_rescue_count}) after {rescued_note}")
+            prc, pout = run_shell(args.post_cmd, cwd, post_log, timeout=args.post_timeout)
+            rescue_prefix = f"{rescued_note} · " if rescued_note else ""
+
         last_line = next((ln.strip() for ln in reversed(pout.splitlines()) if ln.strip()), "Completed")
         board_sync("DONE", f"{rescue_prefix}{last_line} (sid={sid[:8]})")
     else:

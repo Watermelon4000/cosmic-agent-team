@@ -12,6 +12,7 @@ import os
 import pathlib
 import re
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -31,6 +32,82 @@ DEFAULT_BOARD_HEADER = [
 QUOTA_LIMIT_RE = re.compile(r"(usage limit|rate limit|quota exceeded|429)", re.IGNORECASE)
 TERMINAL_OK_STATUS_PREFIXES = ("DONE", "SUPERSEDED")
 SUPERSEDE_HISTORY_LIMIT = 50
+
+_VERIFY_PLUGIN_NOT_FOUND_RE = re.compile(r"plugin for module '([^']+)' not found")
+_VERIFY_UNRECOGNIZED_ARGS_RE = re.compile(r"unrecognized arguments:\s*([^\n]+)", re.IGNORECASE)
+_VERIFY_LAUNCH_ERR_RE = re.compile(
+    r"(No such file or directory|Permission denied|command not found)",
+    re.IGNORECASE,
+)
+_HARNESS_TRACEBACK_FRAME_RE = re.compile(
+    r'File "[^"]*(?:chief-of-staff/scripts/|board/scripts/)[^"]*"'
+)
+
+
+def _extract_verify_launch_tokens(verify_cmd: str) -> list[str]:
+    """Extract executable and script tokens from verify_cmd for launch-error matching."""
+    raw = (verify_cmd or "").strip()
+    if not raw:
+        return []
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        tokens = raw.split()
+    if not tokens:
+        return []
+
+    idx = 0
+    while idx < len(tokens) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=.*$", tokens[idx]):
+        idx += 1
+    if idx >= len(tokens):
+        return []
+
+    candidates: list[str] = [tokens[idx]]
+    base0 = pathlib.Path(tokens[idx]).name
+    if base0 in ("env", "bash", "sh", "zsh", "python", "python3"):
+        for sub in tokens[idx + 1 :]:
+            if sub.startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=.*$", sub):
+                continue
+            candidates.append(sub)
+            break
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for tok in candidates:
+        for item in (tok, pathlib.Path(tok).name):
+            if item and item not in seen:
+                seen.add(item)
+                out.append(item)
+    return out
+
+
+def detect_verify_harness_error(output_text: str, verify_cmd: str) -> str | None:
+    """Detect unambiguous verifier harness/environment failures that LLM edits cannot fix."""
+    text = output_text or ""
+    if not text.strip():
+        return None
+
+    m_plugin = _VERIFY_PLUGIN_NOT_FOUND_RE.search(text)
+    if m_plugin:
+        return f"missing Swift compiler plugin '{m_plugin.group(1)}'"
+
+    m_arg = _VERIFY_UNRECOGNIZED_ARGS_RE.search(text)
+    if m_arg:
+        return f"verify script argument mismatch: {m_arg.group(1).strip()[:100]}"
+
+    tb_idx = text.find("Traceback (most recent call last):")
+    if tb_idx != -1 and _HARNESS_TRACEBACK_FRAME_RE.search(text[tb_idx:]):
+        return "verify harness Python traceback"
+
+    launch_tokens = _extract_verify_launch_tokens(verify_cmd)
+    if launch_tokens:
+        for line in text.splitlines():
+            if not _VERIFY_LAUNCH_ERR_RE.search(line):
+                continue
+            if any(tok in line for tok in launch_tokens):
+                return f"verify command launch error: {line.strip()[:120]}"
+
+    return None
 
 
 class _SignalInterrupt(BaseException):
@@ -164,10 +241,11 @@ def run_process_group(cmd: list[str], cwd: pathlib.Path | str, timeout: int | fl
 
 
 def find_renderer(
-    board_path: pathlib.Path,
+    board_path: pathlib.Path | str,
     explicit_renderer: str = "",
     include_local: bool = True,
 ) -> pathlib.Path | None:
+    board_path = pathlib.Path(board_path)
     if explicit_renderer:
         cand = pathlib.Path(explicit_renderer).expanduser().resolve()
         if cand.is_file():
@@ -192,17 +270,19 @@ def find_renderer(
 
 
 def update_board(
-    board_path: pathlib.Path,
+    board_path: pathlib.Path | str,
     job_id: str,
     status: str,
     note: str,
     task_desc: str = "",
     model: str = "",
     target: str = "",
-    html_path: str = "",
+    html_path: pathlib.Path | str = "",
     repos: list[str] | None = None,
     renderer_path: str = "",
 ) -> None:
+    board_path = pathlib.Path(board_path)
+    html_obj = pathlib.Path(html_path) if html_path else None
     board_path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = board_path.with_suffix(board_path.suffix + ".lock")
     now = datetime.datetime.now().strftime("%H:%M")
@@ -243,8 +323,8 @@ def update_board(
     renderer = find_renderer(board_path, renderer_path)
     if renderer:
         cmd = [sys.executable, str(renderer), "--board", str(board_path)]
-        if html_path:
-            cmd.extend(["--html", html_path])
+        if html_obj:
+            cmd.extend(["--html", str(html_obj)])
         for repo_spec in repos or []:
             cmd.extend(["--repo", repo_spec])
         try:
@@ -264,8 +344,9 @@ def _parse_wait_ids(raw: str) -> list[str]:
     return out
 
 
-def read_board_statuses(board_path: pathlib.Path) -> dict[str, str]:
+def read_board_statuses(board_path: pathlib.Path | str) -> dict[str, str]:
     """Read {job_id: UPPERCASE_STATUS} safely from BOARD.md under shared flock."""
+    board_path = pathlib.Path(board_path)
     if not board_path.exists():
         return {}
     board_path.parent.mkdir(parents=True, exist_ok=True)
@@ -334,8 +415,8 @@ def _dedup_preserve_order(items: list[str], exclude: set[str] | None = None) -> 
     return out
 
 
-def _registry_paths(board_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
-    board_dir = board_path.parent
+def _registry_paths(board_path: pathlib.Path | str) -> tuple[pathlib.Path, pathlib.Path]:
+    board_dir = pathlib.Path(board_path).parent
     return board_dir / ".supersede_registry.json", board_dir / ".supersede_registry.lock"
 
 
@@ -375,7 +456,8 @@ def _record_superseded_id(entry: dict, old_id: str, new_id: str) -> None:
     entry["superseded_ids"] = sup
 
 
-def _is_job_superseded(board_path: pathlib.Path, supersede_key: str, job_id: str) -> bool:
+def _is_job_superseded(board_path: pathlib.Path | str, supersede_key: str, job_id: str) -> bool:
+    board_path = pathlib.Path(board_path)
     if supersede_key:
         reg_path, lock_path = _registry_paths(board_path)
         if reg_path.is_file():
@@ -398,7 +480,8 @@ def _is_job_superseded(board_path: pathlib.Path, supersede_key: str, job_id: str
     return statuses.get(job_id, "").startswith("SUPERSEDED")
 
 
-def _append_board_archived(board_path: pathlib.Path, job_id: str, renderer_path: str = "") -> None:
+def _append_board_archived(board_path: pathlib.Path | str, job_id: str, renderer_path: str = "") -> None:
+    board_path = pathlib.Path(board_path)
     renderer = find_renderer(board_path, renderer_path, include_local=False) or find_renderer(
         board_path, renderer_path, include_local=True
     )
@@ -497,7 +580,7 @@ def _terminate_process_cleanly(pid: int, pgid: int, wait_secs: float = 4.0) -> N
 
 
 def _supersede_phase1_register(
-    board_path: pathlib.Path,
+    board_path: pathlib.Path | str,
     supersede_key: str,
     job_id: str,
     self_wait: list[str],
@@ -506,6 +589,7 @@ def _supersede_phase1_register(
     target: str,
 ) -> tuple[list[str], dict | None]:
     """Phase 1: Register in queued slot (if waiting), superseding any older queued job and merging waits."""
+    board_path = pathlib.Path(board_path)
     reg_path, lock_path = _registry_paths(board_path)
     board_path.parent.mkdir(parents=True, exist_ok=True)
     statuses = read_board_statuses(board_path)
@@ -567,7 +651,7 @@ def _supersede_phase1_register(
 
 
 def _supersede_phase2_enter_running(
-    board_path: pathlib.Path,
+    board_path: pathlib.Path | str,
     supersede_key: str,
     job_id: str,
     task_desc: str,
@@ -575,6 +659,7 @@ def _supersede_phase2_enter_running(
     target: str,
 ) -> tuple[bool, dict | None]:
     """Phase 2: Enter running slot; return (is_superseded, old_running_to_evict)."""
+    board_path = pathlib.Path(board_path)
     reg_path, lock_path = _registry_paths(board_path)
     board_path.parent.mkdir(parents=True, exist_ok=True)
     evict_old: dict | None = None
@@ -628,9 +713,10 @@ def _supersede_phase2_enter_running(
     return False, evict_old
 
 
-def _release_supersede_slots(board_path: pathlib.Path, supersede_key: str, job_id: str) -> None:
+def _release_supersede_slots(board_path: pathlib.Path | str, supersede_key: str, job_id: str) -> None:
     if not supersede_key:
         return
+    board_path = pathlib.Path(board_path)
     reg_path, lock_path = _registry_paths(board_path)
     if not reg_path.is_file():
         return
@@ -658,7 +744,7 @@ def _release_supersede_slots(board_path: pathlib.Path, supersede_key: str, job_i
 
 
 def wait_for_upstream_done(
-    board_path: pathlib.Path,
+    board_path: pathlib.Path | str,
     wait_ids: list[str],
     poll_timeout: int,
     fail_on_upstream_blocked: bool,
@@ -667,6 +753,7 @@ def wait_for_upstream_done(
     supersede_key: str = "",
 ) -> tuple[bool, str]:
     """Wait at 0.0% CPU (kqueue on macOS, 2s poll fallback) until all wait_ids reach DONE or SUPERSEDED."""
+    board_path = pathlib.Path(board_path)
     deps_label = " + ".join(wait_ids)
     last_note = f"等待 {deps_label} DONE"
     board_sync("QUEUED", last_note, init_meta=True)
@@ -1519,8 +1606,9 @@ def run_shell(cmd: str, cwd: pathlib.Path, log_file: pathlib.Path, timeout: int 
     return rc, out
 
 
-def _find_sibling_uuid_twin(expected_path: pathlib.Path, job_start_ts: float) -> pathlib.Path | None:
+def _find_sibling_uuid_twin(expected_path: pathlib.Path | str, job_start_ts: float) -> pathlib.Path | None:
     """Locate a unique recent sibling artifact when a worker mis-typed a parent session UUID."""
+    expected_path = pathlib.Path(expected_path)
     if len(expected_path.parts) < 4:
         return None
     subdir_name = expected_path.parent.name
@@ -1546,13 +1634,14 @@ def _find_sibling_uuid_twin(expected_path: pathlib.Path, job_start_ts: float) ->
 
 
 def verify_or_recover_expected_files(
-    expected_paths: list[pathlib.Path],
+    expected_paths: list[pathlib.Path | str],
     job_start_ts: float,
 ) -> tuple[list[pathlib.Path], list[str]]:
     """Return (missing_paths, recovery_logs), copying unique recent sibling UUID-typo twins atomically."""
     missing: list[pathlib.Path] = []
     recovered: list[str] = []
-    for exp in expected_paths:
+    for raw_exp in expected_paths:
+        exp = pathlib.Path(raw_exp)
         try:
             if exp.is_file() and exp.stat().st_size > 0:
                 continue
@@ -1676,17 +1765,17 @@ def main() -> int:
     ap.add_argument("--html", default="", help="Optional path to board.html passed to render_board.py")
     ap.add_argument("--renderer", default="", help="Optional explicit path to render_board.py")
     ap.add_argument("--repo", action="append", default=[], help="Optional label=path repo spec passed to render_board.py")
-    ap.add_argument("--cwd", required=True, help="Working directory (worktree or repo) for the worker")
+    ap.add_argument("--cwd", default="", help="Working directory (worktree or repo) for the worker")
     ap.add_argument(
         "--engine",
         choices=["agy", "codex", "opencode", "claude"],
         default="codex",
         help="CLI worker engine (default: codex)",
     )
-    ap.add_argument("--model", required=True, help="Model ID for the chosen CLI engine (e.g. gpt-5.4, claude-sonnet-4-6)")
+    ap.add_argument("--model", default="", help="Model ID for the chosen CLI engine (e.g. gpt-5.4, claude-sonnet-4-6)")
     ap.add_argument("--effort", default="", help="Optional reasoning effort flag")
-    ap.add_argument("--brief", required=True, help="Path to markdown brief file")
-    ap.add_argument("--out-dir", required=True, help="Directory for worker logs and JSON outputs")
+    ap.add_argument("--brief", default="", help="Path to markdown brief file")
+    ap.add_argument("--out-dir", default="", help="Directory for worker logs and JSON outputs")
     ap.add_argument("--resume-id", default="", help="Optional existing conversation/session ID to resume")
     ap.add_argument("--add-dir", action="append", default=[], help="Extra --add-dir passed to agy/codex/claude")
     ap.add_argument("--timeout", type=int, default=580, help="Per-turn timeout in seconds (default: 580)")
@@ -1736,6 +1825,11 @@ def main() -> int:
         "--wait-for-done",
         default="",
         help="Comma-separated upstream job IDs in BOARD.md that must all reach DONE before starting",
+    )
+    ap.add_argument(
+        "--wait-only",
+        action="store_true",
+        help="Register QUEUED, wait for --wait-for-done upstreams via kqueue, mark DONE, and exit 0 without running a worker",
     )
     ap.add_argument(
         "--wait-poll-timeout",
@@ -1795,15 +1889,38 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    wait_ids = _parse_wait_ids(args.wait_for_done)
+    if args.wait_only:
+        if not wait_ids:
+            ap.error("--wait-for-done is required when --wait-only is set")
+    else:
+        missing_req = [
+            flag
+            for flag, val in (
+                ("--cwd", args.cwd),
+                ("--model", args.model),
+                ("--brief", args.brief),
+                ("--out-dir", args.out_dir),
+            )
+            if not str(val or "").strip()
+        ]
+        if missing_req:
+            ap.error(f"the following arguments are required: {', '.join(missing_req)}")
+
     board = pathlib.Path(args.board)
-    cwd = pathlib.Path(args.cwd)
-    out_dir = pathlib.Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    prompt = pathlib.Path(args.brief).read_text(encoding="utf-8")
-    expected_files = [
-        (p if p.is_absolute() else (cwd / p))
-        for p in (pathlib.Path(raw).expanduser() for raw in args.expect_file if raw.strip())
-    ]
+    cwd = pathlib.Path(args.cwd) if args.cwd else board.parent
+    target_label = cwd.name if args.cwd else "-"
+    model_label = args.model or "-"
+    out_dir = pathlib.Path(args.out_dir) if args.out_dir else board.parent
+    prompt = ""
+    expected_files: list[pathlib.Path] = []
+    if not args.wait_only:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        prompt = pathlib.Path(args.brief).read_text(encoding="utf-8")
+        expected_files = [
+            (p if p.is_absolute() else (cwd / p))
+            for p in (pathlib.Path(raw).expanduser() for raw in args.expect_file if raw.strip())
+        ]
     job_start_ts = time.time()
     supersede_key = (args.supersede_key or "").strip()
 
@@ -1816,14 +1933,13 @@ def main() -> int:
             status,
             note,
             task_desc=(args.task_desc or args.job_id) if init_meta else "",
-            model=args.model if init_meta else "",
-            target=cwd.name if init_meta else "",
+            model=model_label if init_meta else "",
+            target=target_label if init_meta else "",
             html_path=args.html,
             repos=args.repo,
             renderer_path=args.renderer,
         )
 
-    wait_ids = _parse_wait_ids(args.wait_for_done)
     is_main_thread = threading.current_thread() is threading.main_thread()
     prev_main_handlers: dict[int, object] = {}
 
@@ -1842,8 +1958,8 @@ def main() -> int:
                 job_id=args.job_id,
                 self_wait=wait_ids,
                 task_desc=args.task_desc or args.job_id,
-                model=args.model,
-                target=cwd.name,
+                model=model_label,
+                target=target_label,
             )
             if superseded_old is not None:
                 old_id = superseded_old["job_id"]
@@ -1874,6 +1990,10 @@ def main() -> int:
             )
             if not ok_wait:
                 return 4
+
+        if args.wait_only:
+            board_sync("DONE", f"Upstream ready ({' + '.join(wait_ids)})")
+            return 0
 
         if supersede_key:
             is_sup, evict_old = _supersede_phase2_enter_running(
@@ -2311,6 +2431,10 @@ def _execute_worker_job(
             last_vout = vout
             if vrc == 0:
                 return True
+            harness_reason = detect_verify_harness_error(vout, args.verify_cmd)
+            if harness_reason:
+                board_sync("BLOCKED_NEEDS_HUMAN", f"VERIFY_HARNESS_ERROR ({harness_reason})")
+                return False
             if v_attempt >= args.max_verify_fixes:
                 if allow_rescue:
                     ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(

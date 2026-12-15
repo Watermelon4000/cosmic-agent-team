@@ -214,22 +214,82 @@ if [[ -x "$IOS_PLUGIN_SERVER" ]]; then
   [[ -d "$IOS_PLUGINS" ]] && PLUGIN_FLAGS+=(-external-plugin-path "${IOS_PLUGINS}#${IOS_PLUGIN_SERVER}")
   [[ -d "$IOS_LOCAL_PLUGINS" ]] && PLUGIN_FLAGS+=(-external-plugin-path "${IOS_LOCAL_PLUGINS}#${IOS_PLUGIN_SERVER}")
 fi
+SIM_PLUGINS="$DEV_DIR/Platforms/iPhoneSimulator.platform/Developer/usr/lib/swift/host/plugins"
+SIM_LOCAL_PLUGINS="$DEV_DIR/Platforms/iPhoneSimulator.platform/Developer/usr/local/lib/swift/host/plugins"
+SIM_PLUGIN_SERVER="$DEV_DIR/Platforms/iPhoneSimulator.platform/Developer/usr/bin/swift-plugin-server"
+if [[ -x "$SIM_PLUGIN_SERVER" ]]; then
+  [[ -d "$SIM_PLUGINS" ]] && PLUGIN_FLAGS+=(-external-plugin-path "${SIM_PLUGINS}#${SIM_PLUGIN_SERVER}")
+  [[ -d "$SIM_LOCAL_PLUGINS" ]] && PLUGIN_FLAGS+=(-external-plugin-path "${SIM_LOCAL_PLUGINS}#${SIM_PLUGIN_SERVER}")
+fi
+[[ -d "$SIM_PLUGINS" ]] && PLUGIN_FLAGS+=(-plugin-path "$SIM_PLUGINS")
+[[ -d "$SIM_LOCAL_PLUGINS" ]] && PLUGIN_FLAGS+=(-plugin-path "$SIM_LOCAL_PLUGINS")
 TC_PLUGINS="$DEV_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins"
+TC_TESTING_PLUGINS="$DEV_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing"
 TC_LOCAL_PLUGINS="$DEV_DIR/Toolchains/XcodeDefault.xctoolchain/usr/local/lib/swift/host/plugins"
+TC_PLUGIN_SERVER="$DEV_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-plugin-server"
 [[ -d "$TC_PLUGINS" ]] && PLUGIN_FLAGS+=(-plugin-path "$TC_PLUGINS")
+[[ -d "$TC_TESTING_PLUGINS" ]] && PLUGIN_FLAGS+=(-plugin-path "$TC_TESTING_PLUGINS")
 [[ -d "$TC_LOCAL_PLUGINS" ]] && PLUGIN_FLAGS+=(-plugin-path "$TC_LOCAL_PLUGINS")
+if [[ -x "$TC_PLUGIN_SERVER" ]]; then
+  [[ -d "$TC_PLUGINS" ]] && PLUGIN_FLAGS+=(-external-plugin-path "${TC_PLUGINS}#${TC_PLUGIN_SERVER}")
+  [[ -d "$TC_TESTING_PLUGINS" ]] && PLUGIN_FLAGS+=(-external-plugin-path "${TC_TESTING_PLUGINS}#${TC_PLUGIN_SERVER}")
+fi
+
+TMP_MOD_DIR=""
+cleanup_tmp_mod_dir() {
+  if [[ -n "$TMP_MOD_DIR" && -d "$TMP_MOD_DIR" ]]; then
+    rm -rf "$TMP_MOD_DIR"
+  fi
+}
+trap cleanup_tmp_mod_dir EXIT
 
 infer_module_dir() {
   local file="$1"
   if [[ "$file" == "$WT/"* ]]; then
     local rel="${file#"$WT"/}"
     local top="${rel%%/*}"
-    if [[ -n "$top" && -d "$WT/$top" && -e "$DD_PROD/$top.swiftmodule" ]]; then
-      echo "$top"
-      return 0
+    if [[ -n "$top" && -d "$WT/$top" ]]; then
+      if [[ -e "$DD_PROD/$top.swiftmodule" ]] || [[ "$top" == *Tests && -d "$WT/${top%Tests}" ]]; then
+        echo "$top"
+        return 0
+      fi
     fi
   fi
   return 1
+}
+
+emit_host_swiftmodule() {
+  local host_mod="$1"
+  [[ -n "$host_mod" && -d "$WT/$host_mod" ]] || return 0
+  if [[ -z "$TMP_MOD_DIR" ]]; then
+    TMP_MOD_DIR="$(mktemp -d)"
+  fi
+  [[ -e "$TMP_MOD_DIR/$host_mod.swiftmodule" ]] && return 0
+
+  local host_files=()
+  while IFS= read -r hf; do
+    host_files+=("$hf")
+  done < <(find "$WT/$host_mod" -type f -name '*.swift' 2>/dev/null | sort)
+
+  for ds_dir in "$DD"/Build/Intermediates.noindex/*.build/Debug-iphonesimulator/"$host_mod".build/DerivedSources; do
+    if [[ -d "$ds_dir" ]]; then
+      while IFS= read -r ds; do
+        host_files+=("$ds")
+      done < <(find "$ds_dir" -type f -name '*.swift' 2>/dev/null | sort)
+    fi
+  done
+
+  [[ ${#host_files[@]} -gt 0 ]] || return 0
+
+  xcrun swiftc -emit-module -whole-module-optimization \
+    -Xfrontend -experimental-skip-all-function-bodies \
+    -parse-as-library -enable-testing -swift-version 5 -DDEBUG -suppress-warnings \
+    -module-name "$host_mod" \
+    -sdk "$SDK_PATH" -target "$TARGET_TRIPLE" \
+    -emit-module-path "$TMP_MOD_DIR/$host_mod.swiftmodule" \
+    "${PLUGIN_FLAGS[@]+"${PLUGIN_FLAGS[@]}"}" \
+    "${SEARCH_FLAGS[@]}" \
+    "${host_files[@]}"
 }
 
 typecheck_one_file() {
@@ -237,12 +297,20 @@ typecheck_one_file() {
   local mod_dir=""
   local mod_name="${SCHEME:-FastTypecheck}"
   local extra_flags=()
+  local pre_search_flags=()
   local other_files=()
 
   if mod_dir="$(infer_module_dir "$file")"; then
     mod_name="$mod_dir"
     if [[ "$mod_name" == *Tests ]]; then
       extra_flags+=(-enable-testing)
+      local host_mod="${mod_name%Tests}"
+      if [[ -n "$host_mod" && "$host_mod" != "$mod_name" && -d "$WT/$host_mod" ]]; then
+        emit_host_swiftmodule "$host_mod"
+        if [[ -n "$TMP_MOD_DIR" && -e "$TMP_MOD_DIR/$host_mod.swiftmodule" ]]; then
+          pre_search_flags+=(-I "$TMP_MOD_DIR")
+        fi
+      fi
     fi
     while IFS= read -r sib; do
       [[ "$sib" == "$file" ]] && continue
@@ -268,12 +336,30 @@ typecheck_one_file() {
     -sdk "$SDK_PATH" -target "$TARGET_TRIPLE" \
     "${extra_flags[@]+"${extra_flags[@]}"}" \
     "${PLUGIN_FLAGS[@]+"${PLUGIN_FLAGS[@]}"}" \
+    "${pre_search_flags[@]+"${pre_search_flags[@]}"}" \
     "${SEARCH_FLAGS[@]}" \
     -primary-file "$file" \
     "${other_files[@]+"${other_files[@]}"}"
 }
 
+APP_FILES=()
+TEST_FILES=()
 for f in "${TARGET_FILES[@]}"; do
+  mod_dir="$(infer_module_dir "$f" || true)"
+  if [[ "$mod_dir" == *Tests ]] || [[ "$f" == "$WT/"*Tests/* ]]; then
+    TEST_FILES+=("$f")
+  else
+    APP_FILES+=("$f")
+  fi
+done
+
+# Stage 1: App/non-test modules first (catches real Swift 5 errors in ~2-4s).
+for f in "${APP_FILES[@]+"${APP_FILES[@]}"}"; do
+  typecheck_one_file "$f"
+done
+
+# Stage 2: Test modules (ephemeral worktree host .swiftmodule overrides stale dd-sim).
+for f in "${TEST_FILES[@]+"${TEST_FILES[@]}"}"; do
   typecheck_one_file "$f"
 done
 

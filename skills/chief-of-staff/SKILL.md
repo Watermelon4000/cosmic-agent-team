@@ -33,7 +33,7 @@ Configure CLI engines and models in your pipeline scripts according to your avai
 
 ## 3. Parallel Worktrees & Serialized Auto-Merge
 
-Never serialize independent coding tasks:
+Maximize parallel coding (`<= 5` concurrent) and never queue for fake dependencies: only mark a worker as `QUEUED` behind a predecessor when it genuinely consumes that predecessor's code output, API contract, or audit report. Never queue an independent feature worktree behind an intermediate release build or unrelated PR merge—dispatch up to 5 independent coding/audit workers concurrently and serialize only their final merge/build stage via `scripts/wt-merge.sh` (`flock` + build lock):
 
 1. **Coding / Editing Tasks**: Create one isolated git worktree per independent task off latest `origin/main`:
    ```bash
@@ -44,15 +44,16 @@ Never serialize independent coding tasks:
    Pass `--cwd "$WT"` to `dispatch-loop.py`.
 2. **Read-Only Audits / Research**: Do **not** create a worktree; run with `--cwd "$REPO"` and instruct the worker to write its structured report to `<scratch>/report_<id>.md`.
 3. **Serialized Heavy Build Lock**: For resource-intensive toolchains (e.g. Xcode / Simulator / Rust / Flutter), wrap builds in a lock command (e.g., `flock`) and reuse shared caches (`-derivedDataPath "$MAIN_REPO/build/dd-sim" -clonedSourcePackagesDirPath "$HOME/.cache/spm-<repo>"`).
-4. **Serialized Merge to `main`**: Wrap the final `rebase` -> combined build check -> `merge --ff-only` -> `push` sequence in an `flock` lock file:
-   - If `git rebase main` conflicts or post-rebase verification fails, automatically launch a Merge Worker inside `$WT`, re-run `--verify-cmd`, commit cleanly, fast-forward `main`, push, and remove the worktree + branch.
+4. **Serialized Merge to `main` (`scripts/wt-merge.sh`)**: Prefer invoking `scripts/wt-merge.sh --repo "$REPO" --wt "$WT" --branch "wt/<task>" --commit-msg "..." [--ios-project ... --ios-scheme ...]` as `--post-cmd` instead of ad-hoc `git pull --ff-only` snippets:
+   - Holds `/tmp/<repo>-merge.lock` (`fcntl.flock`), syncs strictly via `git fetch && git merge --ff-only origin/main` (preventing `.git/FETCH_HEAD` races), unlinks symlinked `node_modules` before `git add -A`, auto-resolves pure `project.pbxproj` conflicts via `xcodegen generate -q && plutil -lint`, runs single-path verification (rolling back `main` on failure), pushes, and removes the worktree + branch.
+   - If source conflicts or post-merge build errors occur, `wt-merge.sh` aborts/rolls back cleanly and `dispatch-loop.py` automatically triggers one cross-model `post-cmd` rescue + retry (when `--fallback-engine` is configured and `--no-rescue-post-cmd` is not set) before escalating.
 
 ### Low-RAM / Constrained-SSD Parallel Strategy ("Edit in Parallel, Build on One Fixed Path")
 
 - **Never duplicate heavy build caches per worktree**: Alternating multiple worktree paths against one shared Xcode `DerivedData` busts Swift's incremental cache on every path switch (causing full cold rebuilds + swap thrashing).
 - **Parallel workers edit code only**: Keep parallel workers fast (~0 build RAM/disk churn) by running only lightweight static/lint/JSON checks inside `--verify-cmd`.
 - **Single-path incremental verification**: Rebase/merge finished parallel branches and run **one** incremental build per merge wave on a **single fixed path** (`main` or one reusable fixed verify slot `$WORKTREE_ROOT/<repo>-verify`).
-- **Cap default concurrent CLI workers (`<= 5`)** (I/O-bound CLI workers can run up to 5 concurrently on Apple Silicon while heavy builds stay strictly serialized 1-at-a-time via lock and same-repo `main` merges stay serialized via lock/`kqueue`) and link/clone large dependencies (`node_modules`, `.env*`) instead of deep-copying directories—unlinking any `node_modules` symlink before `git add`.
+- **Cap default concurrent CLI workers (`<= 5`, maximize coding, never fake-queue)** (I/O-bound CLI coding/audit workers can run up to 5 concurrently on Apple Silicon while heavy builds stay strictly serialized 1-at-a-time via lock and same-repo `main` merges stay serialized via `wt-merge.sh` `flock`/`kqueue`) and link/clone large dependencies (`node_modules`, `.env*`) instead of deep-copying directories—unlinking any `node_modules` symlink before `git add`.
 
 ## 4. Zero-Wakeup Execution & Cosmic Board (`board.html` / Live SSE)
 
@@ -72,8 +73,8 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
    ```bash
    python3 "$BOARD_SCRIPTS/serve_board.py" --board "$SCRATCH/BOARD.md" --port 4177
    ```
-   - **Planet Modal Report & Live Logs**: Clicking any planet opens a dual-tab inspector — completed/ready-to-archive planets render their Markdown report via `GET /api/report?id=<ID>` (XSS-safe tables/code/copy raw `.md`, falling back to `brief_*.md`), while active/queued/rescue planets default to on-demand 16 KB tail logs via `GET /api/logs`.
-   - **4-State Lifecycle (`QUEUED` -> `RUNNING` / `RESCUE(...)` -> `DONE / Ready to Archive` -> `ARCHIVED / Black Hole`)**: Completed `DONE` workers stay visibly orbiting as emerald-gold ready-to-archive worlds until you explicitly click **Archive** (or bulk **Archive All**), persisting archived IDs atomically into companion `board_archived.json` (zero conflict with `BOARD.md`) and playing the 2.1s WebGL gravitational Black Hole absorption animation.
+   - **Planet Modal Report & Live Logs**: Clicking any planet opens a dual-tab inspector — completed/ready-to-archive planets default to a full-page scrollable Markdown report modal (`GET /api/report?id=<ID>`, XSS-safe tables/code/copy raw `.md`, falling back to `brief_*.md`), with metadata and tail logs tucked in the second tab (`GET /api/logs`), while active/queued/rescue planets default to on-demand 16 KB tail logs.
+   - **4-State Lifecycle (`QUEUED` -> `RUNNING` / `RESCUE(...)` -> `DONE / Ready to Archive` -> `ARCHIVED / Black Hole`)**: Completed `DONE` workers align in a dedicated right-side vertical column as emerald-gold ready-to-archive worlds until you explicitly click **Archive** (or bulk **Archive All**), persisting archived IDs atomically into companion `board_archived.json` (zero conflict with `BOARD.md`) and playing the 2.1s WebGL gravitational Black Hole absorption animation.
    - **Low-Power Thermal Engine**: Deep-space FBM nebula bakes once per resize into a cached WebGL FBO texture; idle runs at 18fps (0fps when hidden/unfocused > 8s, or 0% GPU idle in static power-save mode with automatic 60fps bursts on absorption/drag/SSE).
 4. **Register Queued Workers (`queue_board.py`)**: Use the file-locked CLI to enqueue `QUEUED (HH:MM)` workers with predecessor hints (`after Wxx` / `queued behind Wxx` / `等待 Wxx`), which render as amber proto-planets chained behind their predecessors with dashed golden trajectories toward the Golden Milestone planet:
    ```bash
@@ -95,4 +96,4 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
 
 ## 5. Field Pitfalls Reference
 
-- Load [references/pitfalls.md](./references/pitfalls.md) on demand for copy-paste troubleshooting recipes (Xcode `DerivedData` cache & `xcodegen`, worktree `node_modules` symlink trap, Cloudflare `wrangler` auth & staging/prod isolation, `select.kqueue()` zero-CPU wait, and UI/asset guardrails).
+- Load [references/pitfalls.md](./references/pitfalls.md) on demand for copy-paste troubleshooting recipes (Xcode `DerivedData` cache & `xcodegen`, worktree `node_modules` symlink trap, `FETCH_HEAD` race & `wt-merge.sh`, Cloudflare `wrangler` & CDN WAF UA checks, iOS/SwiftUI boundaries, `select.kqueue()` zero-CPU wait, and Two-Tier 3D asset guardrails).

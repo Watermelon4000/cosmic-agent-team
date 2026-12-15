@@ -82,3 +82,28 @@ On-demand troubleshooting cheatsheet for `chief-of-staff` multi-agent pipelines.
 - **Throttle image-generation concurrency**: Keep generated asset calls to `<= 3` concurrent/batched requests to avoid `429`/`503` rate-limit failures.
 - **Original recomposition from references**: When passing style references, explicitly instruct: *"Draw inspiration only from color palette, lighting, and artistic medium; compose a completely original scene/layout—never clone the reference composition."*
 - **Chroma-key backdrop rule**: Use solid `#FF00FF` (magenta) when the subject contains green tones; use solid `#00FF00` (pure green) otherwise.
+
+## 6. Concurrent Merge `FETCH_HEAD` Race & Auto `project.pbxproj` Resolution
+
+- **Never run `git pull --ff-only` concurrently**: Parallel worktree pipelines sharing `.git/FETCH_HEAD` collide and fail with `fatal: Cannot fast-forward to multiple branches.`
+- **Locked fetch + merge + atomic helper**: Serialize the entire merge sequence under an exclusive `fcntl.flock` (`/tmp/<repo>-merge.lock`) and sync `main` strictly via `git fetch origin main && git merge --ff-only origin/main`.
+- **Use `scripts/wt-merge.sh`**: Automatically unlinks symlinked `node_modules` before staging, holds the per-repo `flock`, rebases onto `main`, auto-resolves pure `*.xcodeproj/project.pbxproj` conflicts when `project.yml` is present (`git checkout --ours <pbxproj>` -> `xcodegen generate -q` -> `plutil -lint` -> `git add` -> `GIT_EDITOR=true git rebase --continue`), aborts cleanly on source conflicts, runs single-path verification (rolling back `main` on failure), pushes, and cleans up the worktree/branch.
+
+## 7. CDN / Object Storage Verification WAF False Positive
+
+- Bare `Python-urllib` `User-Agent` headers frequently trigger Cloudflare/edge WAF `403` false positives on public CDN or object-storage asset URLs.
+- Always verify public CDN/model endpoints using `curl -fsSI` or a realistic client `User-Agent` (e.g., iOS `CFNetwork`), checking all three:
+  - `HTTP 200` on `HEAD` / full `GET`
+  - `Range: bytes=0-1023` returns `HTTP 206`
+  - Downloaded payload matches the expected `SHA-256`.
+
+## 8. iOS / SwiftUI Field Boundaries
+
+- **Inline buttons in `Form` / `List` rows**: Always apply `.buttonStyle(.borderless)` to inline row buttons—without it, SwiftUI's row container swallows taps or triggers every button in the row at once. Guard internal preview/test menus at the top of `SettingsView` strictly with `#if DEBUG`.
+- **iOS 26 `SpeechTranscriber` vs `DictationTranscriber`**: `SpeechTranscriber` does **not** support `AnalysisContext.contextualStrings` (only short-form `DictationTranscriber` accepts `contextualStrings`). For long-form proper-noun / domain-term correction, use `ReportingOption.alternativeTranscriptions` paired with on-device phonetic/entity mapping.
+
+## 9. Two-Tier 3D Visual Asset Discipline
+
+- Classify visual assets by native depth suitability before slicing or layering:
+  - **Tier A ("Born-for-3D")**: Single high-volume isolated subject on a solid matte backdrop with clean silhouette margins (no cropped edges or edge-bleeding smoke) -> render as true multi-layer parallax relief.
+  - **Tier B (Flat Archival / Full-Bleed Illustrations)**: Historical prints, dense flat paintings, or full-bleed compositions -> render as subtle micro-emboss / foil thick-paper cards instead of forcing fake depth slicing.

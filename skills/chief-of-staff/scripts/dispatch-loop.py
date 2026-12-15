@@ -492,13 +492,25 @@ def build_rescue_prompt(
     primary_engine: str,
     primary_model: str,
 ) -> str:
+    if stage == "post_cmd_failed":
+        stage_instructions = (
+            "The primary worker finished and passed initial checks, but `--post-cmd` (e.g. merge/rebase/build) failed. "
+            "Inspect the `post.log` failure tail and workspace git state below, fix the merge/rebase conflict or build error "
+            "reported in `post.log` inside the worktree without running `git push` (do not run `git commit` either unless "
+            "explicitly required to complete an in-progress merge/rebase), and return a concise summary."
+        )
+    else:
+        stage_instructions = (
+            "Inspect what the previous model already modified or left behind in the workspace, diagnose and fix the root cause "
+            "cleanly, and satisfy all brief requirements below (do not commit or push unless explicitly instructed by the brief)."
+        )
     sections = [
         "# Cross-Model Rescue Assignment",
         (
             f"The primary worker (`{primary_engine}` / `{primary_model}`) failed at stage **`{stage}`** "
             "and escalated this task to you for forensic rescue."
         ),
-        "Inspect what the previous model already modified or left behind in the workspace, diagnose and fix the root cause cleanly, and satisfy all brief requirements below (do not commit or push unless explicitly instructed by the brief).",
+        stage_instructions,
         "## Failure Log Tail (Last 80 Lines)",
         f"```\n{tail_text(failure_tail, 80) or '(no error output captured)'}\n```",
     ]
@@ -754,7 +766,7 @@ def main() -> int:
     ap.add_argument("--out-dir", required=True, help="Directory for worker logs and JSON outputs")
     ap.add_argument("--resume-id", default="", help="Optional existing conversation/session ID to resume")
     ap.add_argument("--add-dir", action="append", default=[], help="Extra --add-dir passed to agy/codex/claude")
-    ap.add_argument("--timeout", type=int, default=420, help="Per-turn timeout in seconds (default: 420)")
+    ap.add_argument("--timeout", type=int, default=580, help="Per-turn timeout in seconds (default: 580)")
     ap.add_argument("--max-timeout-resumes", type=int, default=2, help="Auto-resume attempts on timeout (default: 2)")
     ap.add_argument("--verify-cmd", default="", help="Shell verification command run after worker finishes")
     ap.add_argument("--max-verify-fixes", type=int, default=2, help="Auto-fix rounds on verify failure (default: 2)")
@@ -771,6 +783,7 @@ def main() -> int:
     )
     ap.add_argument("--fallback-effort", default="high", help="Reasoning effort for rescue worker (default: high)")
     ap.add_argument("--no-fallback", action="store_true", help="Disable cross-model rescue escalation")
+    ap.add_argument("--no-rescue-post-cmd", action="store_true", help="Disable automatic cross-model rescue on --post-cmd failure")
     ap.add_argument("--max-rescue-attempts", type=int, default=1, help="Max cross-model rescue attempts (default: 1)")
     ap.add_argument("--review-codex", action="store_true", help="Enable optional Codex read-only diff review")
     ap.add_argument("--review-deepseek", action="store_true", help="Enable optional OpenCode read-only diff review")
@@ -803,10 +816,15 @@ def main() -> int:
 
     rescued_note = ""
     rescue_used = False
+    post_rescue_used = False
 
     def attempt_cross_model_rescue(stage: str, failure_tail: str, primary_summary: str) -> tuple[bool, str, str]:
-        nonlocal sid, rescued_note, rescue_used
-        if rescue_used:
+        nonlocal sid, rescued_note, rescue_used, post_rescue_used
+        is_post_stage = stage == "post_cmd_failed"
+        if is_post_stage:
+            if post_rescue_used:
+                return False, sid, primary_summary
+        elif rescue_used:
             return False, sid, primary_summary
         fb_engine, fb_model, fb_effort = resolve_fallback_config(args)
         if not fb_engine:
@@ -817,10 +835,14 @@ def main() -> int:
             print(f"[{args.job_id}] {skip_msg}", file=sys.stderr, flush=True)
             return False, sid, f"{primary_summary} ({skip_msg})"
 
-        rescue_used = True
+        if is_post_stage:
+            post_rescue_used = True
+        else:
+            rescue_used = True
         curr_tail = failure_tail
         rescue_sid = ""
         last_rescue_log_name = ""
+        suffix_prefix = "post_rescue" if is_post_stage else "rescue"
 
         for r_attempt in range(1, args.max_rescue_attempts + 1):
             board_sync(
@@ -844,7 +866,7 @@ def main() -> int:
                 prompt=rescue_prompt,
                 out_dir=out_dir,
                 job_id=args.job_id,
-                suffix=f"rescue_{r_attempt}",
+                suffix=f"{suffix_prefix}_{r_attempt}",
                 timeout=args.timeout,
                 add_dirs=args.add_dir,
                 resume_id="",
@@ -853,7 +875,7 @@ def main() -> int:
             if r_rc == 0:
                 if args.verify_cmd:
                     board_sync("VERIFYING", f"Verifying rescue by {fb_engine}/{fb_model} (#{r_attempt})")
-                    v_log = out_dir / f"{args.job_id}_rescue_{r_attempt}_verify.log"
+                    v_log = out_dir / f"{args.job_id}_{suffix_prefix}_{r_attempt}_verify.log"
                     vrc, vout = run_shell(args.verify_cmd, cwd, v_log)
                     if vrc == 0:
                         sid = rescue_sid or sid
@@ -1000,7 +1022,28 @@ def main() -> int:
         board_sync("FINALIZING", "Running post-cmd (commit/merge/preview)")
         prc, pout = run_shell(args.post_cmd, cwd, out_dir / f"{args.job_id}_post.log")
         if prc != 0:
-            board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}post-cmd failed rc={prc} (see {args.job_id}_post.log)")
+            fail_summary = f"post-cmd failed rc={prc} (see {args.job_id}_post.log)"
+            if not args.no_fallback and not args.no_rescue_post_cmd:
+                ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
+                    stage="post_cmd_failed",
+                    failure_tail=tail_text(pout, 80),
+                    primary_summary=fail_summary,
+                )
+                if ok_rescue:
+                    board_sync("FINALIZING", f"Retrying post-cmd after {rescued_note}")
+                    prc, pout = run_shell(args.post_cmd, cwd, out_dir / f"{args.job_id}_post_retry.log")
+                    if prc == 0:
+                        last_line = next((ln.strip() for ln in reversed(pout.splitlines()) if ln.strip()), "Completed")
+                        board_sync("DONE", f"{rescued_note} · {last_line} (sid={sid[:8]})")
+                        return 0
+                    board_sync(
+                        "BLOCKED_NEEDS_HUMAN",
+                        f"{rescued_note} · post-cmd retry failed rc={prc} (see {args.job_id}_post_retry.log)",
+                    )
+                    return prc
+                board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{rescue_detail}")
+                return prc
+            board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}{fail_summary}")
             return prc
         last_line = next((ln.strip() for ln in reversed(pout.splitlines()) if ln.strip()), "Completed")
         board_sync("DONE", f"{rescue_prefix}{last_line} (sid={sid[:8]})")

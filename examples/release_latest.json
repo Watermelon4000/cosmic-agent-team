@@ -1,0 +1,13 @@
+{
+  "app_name": "Starlight App (Demo)",
+  "version": "1.4.0",
+  "build": "42",
+  "commit": "a7c9e21",
+  "size_mb": 38.6,
+  "page_url": "https://github.com/Watermelon4000/cosmic-agent-team",
+  "expires_at": "2099-12-31T23:59:59Z",
+  "published_at": "2026-12-15T08:00:00Z",
+  "notes": "Interactive Cosmic Board Demo — Scan QR or open the link to explore Watermelon4000/cosmic-agent-team",
+  "verified": true,
+  "qr_data_uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAAGGAQMAAABFTrSmAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlP//8i138cAAAAJcEhZcwAACxIAAAsSAdLdfvwAAAIKSURBVHic7ZlBjsMwCEUt+QA5Uq6eI/UAlpgaPpikmpG6G6PPwnIDzyuKP7jJt9ZIkCBBgsQGxGiw470758e5Q8Cri1weQKIOYc7rEPfargt2h/oHiUrEjFPHO0tG7Ga+mGO0yBwStYiBRavFqcuLRHXiHdI9VVoXLCQKEmpwaD3oslLlr/uDxK4ELCrDc/EAElWIZWChAF5+ys1IVCBGuhKaFQW9EiZxCqSf1QgSZQjLDSv/q4XXO8AEgWt+EnUIVAGRpABM8wcxFxJVCK/82snJ8mpjZ6z/JFGL8HYu2JkguBzSeSRqEEgBd/i0tuXuDi0eiSKEPcg0n9Gm4bylig/sSVQhxseVoAli5kO7h2YgsTehwd3fXJcMiG8Y5XQShQgrBTMPUB5cAfzS3ZEoQFhb7xlhZmMbm+f0Z3dHYm8Cf3sIvpjcGRYtQO7uSOxOSJJ5qSiEvr/3+yQqEOl6F7FBnhcFP6/dFQCJ3QnJ7RxyY7jjCP1HohixHN7JoR6IuNwnUYgYuY8PGYBdEoFCogyxDJPZFexab9h5JKoQngdrSqeV/1oDnMOf4kmUISxHNEFgPZJmeMhd6ZPYnbhac2+UgiDMPro7EiUISaaporEmDRrUP4lqBJ7Y2+2RBgROIlGDUAMhgpBpp0SzJyQqEbADQ7s1t80NvuTKQGJv4jsjQYIECRL/nfgBM+oJFDipD8MAAAAASUVORK5CYII="
+}

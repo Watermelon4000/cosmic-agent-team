@@ -1,0 +1,19 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+*.lock
+
+# OS & editor junk
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Runtime / local scratch outputs
+*.log
+*.tmp
+.env
+.env.*
+ota_latest.json
+board.html

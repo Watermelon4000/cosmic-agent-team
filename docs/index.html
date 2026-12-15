@@ -1,0 +1,3120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cosmic Universe Tech Tree</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23050814'/%3E%3Cellipse cx='16' cy='16' rx='13' ry='4.2' transform='rotate(-16 16 16)' fill='none' stroke='%23fb923c' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='%23000' stroke='%23fde68a' stroke-width='1.8'/%3E%3C/svg%3E" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html, body {
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      background: #02040a;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+    }
+
+    /* Hide SVG sphere/black-hole fallback art when WebGL renders the live 3D cosmos */
+    body.has-webgl-cosmos .webgl-hide-fallback {
+      display: none !important;
+    }
+
+    @keyframes pulseRing {
+      0%   { transform: scale(1);    opacity: 0.72; }
+      75%  { transform: scale(1.56); opacity: 0; }
+      100% { transform: scale(1.56); opacity: 0; }
+    }
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    @keyframes counterSpin {
+      from { transform: rotate(360deg); }
+      to   { transform: rotate(0deg); }
+    }
+    @keyframes energyFlow {
+      from { stroke-dashoffset: 36; }
+      to   { stroke-dashoffset: 0; }
+    }
+    @keyframes queueFlow {
+      from { stroke-dashoffset: 28; }
+      to   { stroke-dashoffset: 0; }
+    }
+    @keyframes plasmaSwirl {
+      from { stroke-dashoffset: 180; }
+      to   { stroke-dashoffset: 0; }
+    }
+    @keyframes plasmaSwirlRev {
+      from { stroke-dashoffset: 0; }
+      to   { stroke-dashoffset: 160; }
+    }
+    @keyframes bhHaloPulse {
+      0%, 100% { opacity: 0.88; transform: scale(1); }
+      50%      { opacity: 1;    transform: scale(1.04); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.35; }
+    }
+    @keyframes qrBreath {
+      0%, 100% { opacity: 0.86; }
+      50%      { opacity: 1; }
+    }
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.95) translateY(6px); }
+      to   { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .dot-pulse { animation: pulseDot 1.8s ease-in-out infinite; }
+    .edge-flow { animation: energyFlow 1.5s linear infinite; }
+    .edge-queue-flow { animation: queueFlow 1.9s linear infinite; }
+    .orb-pulse {
+      transform-origin: 0px 0px;
+      animation: pulseRing 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+    }
+    .planet-orbit-cw {
+      transform-origin: 0px 0px;
+      animation: slowSpin 16s linear infinite;
+    }
+    .planet-orbit-ccw {
+      transform-origin: 0px 0px;
+      animation: counterSpin 22s linear infinite;
+    }
+    .capstone-orbit-cw {
+      transform-origin: 0px 0px;
+      animation: slowSpin 34s linear infinite;
+    }
+    .capstone-orbit-ccw {
+      transform-origin: 0px 0px;
+      animation: counterSpin 48s linear infinite;
+    }
+    .qr-bracket-pulse {
+      animation: qrBreath 2.6s ease-in-out infinite;
+    }
+    .bh-swirl-fast { animation: plasmaSwirl 4.2s linear infinite; }
+    .bh-swirl-slow { animation: plasmaSwirlRev 7.5s linear infinite; }
+    .bh-halo-breathe {
+      transform-origin: 0px 0px;
+      animation: bhHaloPulse 4.6s ease-in-out infinite;
+    }
+
+    .tree-node {
+      cursor: pointer;
+      transition: opacity 200ms ease;
+      outline: none;
+    }
+    .tree-node .planet-body {
+      transition: transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+      transform-origin: 0px 0px;
+    }
+    .tree-node:hover .planet-body,
+    .tree-node:focus-visible .planet-body {
+      transform: scale(1.07);
+    }
+    .tree-node.is-selected .planet-body {
+      transform: scale(1.10);
+    }
+    .tree-node.is-dimmed {
+      opacity: 0.24;
+    }
+    .tree-edge {
+      transition: opacity 200ms ease;
+    }
+    .tree-edge.is-dimmed {
+      opacity: 0.1 !important;
+    }
+
+    #tech-tree-svg.is-panning {
+      cursor: grabbing;
+    }
+
+    /* Deep Space Obsidian-Indigo Glass Chrome */
+    .glass-bar {
+      background: rgba(4, 6, 18, 0.74);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-color: rgba(148, 163, 224, 0.16);
+    }
+    .glass-pill {
+      background: rgba(7, 10, 26, 0.76);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 224, 0.2);
+    }
+    .glass-modal {
+      background: rgba(6, 9, 24, 0.92);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(148, 163, 224, 0.26);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(253, 224, 71, 0.08) inset;
+      animation: modalIn 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .glass-card {
+      background: rgba(8, 11, 28, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 224, 0.16);
+    }
+    .badge-chip {
+      border: 1px solid rgba(148, 163, 224, 0.22);
+      background: rgba(12, 17, 38, 0.76);
+    }
+
+    .status-active {
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.15);
+    }
+    .status-waiting {
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.48);
+      background: rgba(245, 158, 11, 0.15);
+    }
+    .status-blocked {
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.52);
+      background: rgba(244, 63, 94, 0.18);
+    }
+    .status-done {
+      color: #fde68a;
+      border-color: rgba(251, 146, 60, 0.45);
+      background: rgba(234, 88, 12, 0.14);
+    }
+    .status-verified {
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+    }
+    .status-locked {
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.38);
+      background: rgba(30, 27, 50, 0.65);
+    }
+
+    .accent-active  { border-left: 3px solid #38bdf8; }
+    .accent-waiting { border-left: 3px solid #f59e0b; }
+    .accent-blocked { border-left: 3px solid #f43f5e; }
+    .accent-done    { border-left: 3px solid rgba(251, 146, 60, 0.68); }
+
+    .sky-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .sky-scroll::-webkit-scrollbar-track { background: transparent; }
+    .sky-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 224, 0.24); border-radius: 9999px; }
+    .sky-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 224, 0.44); }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col relative select-none antialiased">
+
+  <!-- Deep Space WebGL / Canvas2D Backdrop + Gargantua Black Hole + 3D Rotating Planets -->
+  <canvas id="sky-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-0"></canvas>
+
+  <!-- Compact Pinned Glass Header (Zero Redundant OTA Buttons — QR Lives Inside Ready Planet) -->
+  <header class="relative z-20 shrink-0 glass-bar border-b px-3 py-2 flex items-center justify-between gap-2 min-w-0">
+    <div class="flex items-center gap-2 min-w-0">
+      <h1 id="board-title" class="text-sm sm:text-base font-semibold tracking-tight text-slate-100 whitespace-nowrap truncate">Worker 科技树</h1>
+      <span id="live-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap"></span>
+    </div>
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <span id="completion-text" class="text-xs font-mono tabular-nums text-slate-300 whitespace-nowrap"></span>
+      <div class="inline-flex rounded-lg p-0.5 bg-slate-950/80 border border-indigo-400/25">
+        <button id="btn-view-tree" type="button" class="px-2.5 py-0.5 rounded-md text-xs font-medium transition-colors cursor-pointer">科技树</button>
+        <button id="btn-view-list" type="button" class="px-2.5 py-0.5 rounded-md text-xs font-medium transition-colors cursor-pointer">列表</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= VIEW 1: LOCKED COSMIC UNIVERSE TECH TREE ================= -->
+  <main id="view-tree" class="relative z-10 flex-1 min-h-0 overflow-hidden flex flex-col">
+
+    <!-- Floating Top Micro-HUD (Cosmic Legend + Expand/Collapse Black Hole + Updated Time) -->
+    <div class="pointer-events-none absolute top-2.5 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      <div class="pointer-events-auto glass-pill rounded-full px-3 py-1 flex items-center gap-3 text-xs text-slate-300">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full inline-block shadow-[0_0_6px_rgba(56,189,248,0.85)]" style="background: radial-gradient(circle at 32% 30%, #bae6fd, #0284c7 62%, #082f49);"></span>
+          进行中
+        </span>
+        <span id="legend-blocked" class="hidden inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full inline-block dot-pulse shadow-[0_0_6px_rgba(244,63,94,0.9)]" style="background: radial-gradient(circle at 35% 32%, #fda4af, #e11d48 58%, #1f0710);"></span>
+          阻塞
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full inline-block shadow-[0_0_5px_rgba(245,158,11,0.75)]" style="background: radial-gradient(circle at 32% 30%, #fde68a, #d97706 62%, #451a03);"></span>
+          排队等待
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <svg width="16" height="12" viewBox="0 0 18 12" class="shrink-0 overflow-visible" aria-hidden="true">
+            <ellipse cx="9" cy="6" rx="8" ry="2.2" transform="rotate(-14 9 6)" fill="none" stroke="#fb923c" stroke-width="1.35" opacity="0.9" />
+            <circle cx="9" cy="6" r="3.4" fill="#000000" stroke="#fde68a" stroke-width="1.05" />
+            <path d="M 2 7.2 Q 9 9.5 16 4.8" fill="none" stroke="#fff7ed" stroke-width="0.95" stroke-linecap="round" />
+          </svg>
+          已完成
+        </span>
+      </div>
+      <div class="pointer-events-auto flex items-center gap-1.5">
+        <button
+          id="btn-reset-camera"
+          type="button"
+          class="hidden glass-pill rounded-full px-2.5 py-1 text-xs font-medium text-sky-200 border-sky-400/40 hover:border-sky-300/70 transition-colors cursor-pointer"
+          title="复位星域视角"
+        >⌖ 复位视角</button>
+        <button
+          id="btn-toggle-done-tree"
+          type="button"
+          class="glass-pill rounded-full px-2.5 py-1 text-xs font-medium text-amber-200 border-amber-400/35 hover:text-amber-100 hover:border-amber-300/65 transition-colors cursor-pointer"
+        ></button>
+        <span id="updated-at" class="glass-pill rounded-full px-2.5 py-1 text-xs font-mono tabular-nums text-slate-300"></span>
+      </div>
+    </div>
+
+    <!-- Full-Viewport Auto-Fitting Cosmic Tech Tree SVG -->
+    <div class="flex-1 min-h-0 w-full h-full relative pt-9 pb-9 px-1">
+      <svg
+        id="tech-tree-svg"
+        viewBox="0 0 700 600"
+        preserveAspectRatio="xMidYMid meet"
+        class="w-full h-full block select-none"
+        role="img"
+        aria-label="Cosmic Universe Tech Tree"
+      ></svg>
+    </div>
+
+    <!-- Floating Bottom Micro-HUD (Deep Space Controls + Live SSE Indicator — Zero Redundant OTA Pills) -->
+    <div class="pointer-events-none absolute bottom-2.5 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      <div class="pointer-events-auto flex items-center gap-1.5">
+        <button
+          id="btn-sky-lines"
+          type="button"
+          class="glass-pill rounded-full px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+          title="切换深空星云、银河尘带与遥远星系图层"
+        >✦ 深空星云</button>
+        <span id="sky-status-pill" class="glass-pill rounded-full px-2.5 py-1 text-xs font-mono tabular-nums text-slate-300 inline-flex items-center gap-1.5">
+          <span id="sky-status-dot" class="w-1.5 h-1.5 rounded-full bg-indigo-400 dot-pulse"></span>
+          <span id="sky-status-text">深空宇宙 · WebGL 星域</span>
+        </span>
+      </div>
+      <div class="pointer-events-auto flex items-center gap-2">
+        <div id="bottom-hint-pill" class="glass-pill rounded-full px-3 py-1 text-xs text-slate-300 hidden sm:inline-flex items-center gap-2">
+          <span>点击行星查看详情</span>
+          <span class="text-slate-500">·</span>
+          <span>滚轮缩放 / 拖拽漫游</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= VIEW 2: SCROLLABLE INNER LIST VIEW ================= -->
+  <main id="view-list" class="relative z-10 flex-1 min-h-0 hidden flex-col overflow-hidden px-3.5 py-3">
+    <div class="shrink-0 flex items-center justify-between gap-2 pb-3 max-w-3xl w-full mx-auto">
+      <input
+        id="search-input"
+        type="text"
+        placeholder="搜索 Worker ID / 任务 / 目标..."
+        class="w-full sm:w-72 px-3 py-1.5 rounded-xl text-xs glass-card text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-400/60"
+      />
+      <button id="toggle-done-pill" type="button" class="px-3 py-1.5 rounded-xl text-xs glass-pill text-amber-200 hover:border-amber-400/55 transition-colors cursor-pointer shrink-0">展开已完成</button>
+    </div>
+    <div id="list-container" class="flex-1 min-h-0 overflow-y-auto sky-scroll space-y-4 max-w-3xl w-full mx-auto pr-1 pb-4"></div>
+  </main>
+
+  <!-- ================= FLOATING CENTERED GLASS NODE DETAIL MODAL ================= -->
+  <div
+    id="node-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+  >
+    <div id="modal-card" class="glass-modal relative w-full max-w-lg max-h-[84vh] overflow-y-auto sky-scroll rounded-2xl p-4 sm:p-5 space-y-3.5 select-text">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span id="modal-id" class="px-2.5 py-0.5 rounded-lg font-mono text-xs font-semibold badge-chip text-slate-100"></span>
+          <span id="modal-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border"></span>
+          <span id="modal-project" class="px-2 py-0.5 rounded-md text-xs badge-chip text-slate-300"></span>
+          <span id="modal-time" class="text-xs font-mono tabular-nums text-slate-400"></span>
+        </div>
+        <button
+          id="modal-close"
+          type="button"
+          aria-label="关闭弹窗"
+          class="w-7 h-7 rounded-lg badge-chip flex items-center justify-center text-sm text-slate-300 hover:text-white hover:border-slate-400/50 transition-colors cursor-pointer shrink-0"
+        >×</button>
+      </div>
+
+      <div class="space-y-1.5">
+        <h2 id="modal-title" class="text-sm sm:text-base font-semibold text-slate-50 leading-snug"></h2>
+        <p id="modal-summary" class="text-xs text-slate-300 leading-relaxed"></p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-lg badge-chip text-slate-400">模型 · <span id="modal-model" class="text-slate-100 font-medium"></span></span>
+        <span id="modal-target" class="px-2.5 py-1 rounded-lg font-mono badge-chip text-slate-300 max-w-full break-all"></span>
+      </div>
+
+      <div class="pt-2.5 border-t border-indigo-300/15 space-y-1">
+        <div class="text-xs font-medium text-slate-400">最新状态 / 产出</div>
+        <div id="modal-notes" class="text-xs text-slate-100 leading-relaxed break-words"></div>
+      </div>
+
+      <div id="modal-relations" class="hidden flex-wrap items-center gap-x-4 gap-y-2 pt-2.5 border-t border-indigo-300/15 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ================= INTEGRATED READY-PLANET REMOTE INSTALL QR MODAL ================= -->
+  <div
+    id="ota-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ota-modal-title"
+  >
+    <div id="ota-modal-card" class="glass-modal relative w-full max-w-lg max-h-[88vh] overflow-y-auto sky-scroll rounded-2xl p-4 sm:p-5 space-y-3.5 select-text border-amber-300/30">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="px-2.5 py-0.5 rounded-lg font-mono text-xs font-semibold border border-amber-400/45 bg-amber-500/15 text-amber-200">✦ 装机就绪 · Remote Install</span>
+          <span id="ota-verified-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border status-verified">✓ 200 已验证</span>
+          <span id="ota-size-chip" class="hidden px-2 py-0.5 rounded-md text-xs font-mono badge-chip text-slate-300"></span>
+        </div>
+        <button
+          id="ota-modal-close"
+          type="button"
+          aria-label="关闭装机弹窗"
+          class="w-7 h-7 rounded-lg badge-chip flex items-center justify-center text-sm text-slate-300 hover:text-white hover:border-slate-400/50 transition-colors cursor-pointer shrink-0"
+        >×</button>
+      </div>
+
+      <div class="space-y-1">
+        <h2 id="ota-modal-title" class="text-base font-semibold text-amber-50 leading-snug"></h2>
+        <p id="ota-modal-meta" class="text-xs font-mono text-slate-300 break-all"></p>
+        <p id="ota-modal-notes" class="hidden text-xs text-amber-200/90 leading-relaxed"></p>
+      </div>
+
+      <div id="ota-qr-frame" class="hidden rounded-xl border border-amber-300/35 bg-white p-3 flex items-center justify-center shadow-[0_0_28px_rgba(251,191,36,0.16)]">
+        <img id="ota-qr-img" src="" alt="Remote Install QR Code" class="block max-w-full h-auto rounded-lg" />
+      </div>
+
+      <div id="ota-mission-strip" class="rounded-xl badge-chip px-3 py-2 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2"></div>
+
+      <div class="space-y-2.5">
+        <div id="ota-expiry-box" class="hidden rounded-xl badge-chip px-3 py-2 text-xs text-slate-300 space-y-1"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            id="ota-safari-link"
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="flex-1 min-w-[170px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-amber-300 text-slate-950 hover:bg-amber-200 transition-colors shadow-[0_0_20px_rgba(251,191,36,0.28)]"
+          >在 Safari 打开安装页 ↗</a>
+          <button
+            id="ota-copy-url"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-medium badge-chip text-slate-100 hover:text-white hover:border-amber-300/60 transition-colors cursor-pointer"
+          >复制安装链接</button>
+        </div>
+      </div>
+
+      <div class="pt-2.5 border-t border-indigo-300/15 text-[11px] text-slate-400 leading-relaxed">
+        提示：iOS 的 <span class="font-mono text-slate-300">itms-services://</span> 安装由系统后台 <span class="font-mono text-slate-300">installd</span> 静默接管，点击「安装」后请直接回主屏幕或「App 资源库」查看图标下载进度。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let BOARD_DATA = /*__BOARD_DATA_START__*/{"title": "Cosmic Agent Team · Demo", "updatedAt": "2026-12-15 08:29:35", "updated_at": "2026-12-15 08:29:35", "hash": "d62b88d8ef5eb6b9", "counts": {"total": 20, "blocked": 1, "active": 3, "waiting": 2, "done": 14}, "repos": {}, "ota": {"title": "Starlight App (Demo) 1.4.0 (42)", "appName": "Starlight App (Demo)", "version": "1.4.0", "build": "42", "commit": "a7c9e21", "sizeMb": "38.6 MB", "sha256Prefix": "", "pageUrl": "https://github.com/Watermelon4000/cosmic-agent-team", "manifestUrl": "", "expiresAt": "2099-12-31T23:59:59Z", "publishedAt": "2026-12-15T08:00:00Z", "notes": "Interactive Cosmic Board Demo — Scan QR or open the link to explore Watermelon4000/cosmic-agent-team", "verified": true, "qrDataUri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAAGGAQMAAABFTrSmAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlP//8i138cAAAAJcEhZcwAACxIAAAsSAdLdfvwAAAIKSURBVHic7ZlBjsMwCEUt+QA5Uq6eI/UAlpgaPpikmpG6G6PPwnIDzyuKP7jJt9ZIkCBBgsQGxGiw470758e5Q8Cri1weQKIOYc7rEPfargt2h/oHiUrEjFPHO0tG7Ga+mGO0yBwStYiBRavFqcuLRHXiHdI9VVoXLCQKEmpwaD3oslLlr/uDxK4ELCrDc/EAElWIZWChAF5+ys1IVCBGuhKaFQW9EiZxCqSf1QgSZQjLDSv/q4XXO8AEgWt+EnUIVAGRpABM8wcxFxJVCK/82snJ8mpjZ6z/JFGL8HYu2JkguBzSeSRqEEgBd/i0tuXuDi0eiSKEPcg0n9Gm4bylig/sSVQhxseVoAli5kO7h2YgsTehwd3fXJcMiG8Y5XQShQgrBTMPUB5cAfzS3ZEoQFhb7xlhZmMbm+f0Z3dHYm8Cf3sIvpjcGRYtQO7uSOxOSJJ5qSiEvr/3+yQqEOl6F7FBnhcFP6/dFQCJ3QnJ7RxyY7jjCP1HohixHN7JoR6IuNwnUYgYuY8PGYBdEoFCogyxDJPZFexab9h5JKoQngdrSqeV/1oDnMOf4kmUISxHNEFgPZJmeMhd6ZPYnbhac2+UgiDMPro7EiUISaaporEmDRrUP4lqBJ7Y2+2RBgROIlGDUAMhgpBpp0SzJyQqEbADQ7s1t80NvuTKQGJv4jsjQYIECRL/nfgBM+oJFDipD8MAAAAASUVORK5CYII="}, "tasks": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "badge": "DONE", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "badge": "DONE", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "badge": "DONE", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "badge": "DONE", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "badge": "DONE", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "badge": "DONE", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "badge": "DONE", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "badge": "DONE", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "badge": "DONE", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "badge": "DONE", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "badge": "DONE", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "badge": "DONE", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "nodes": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "badge": "DONE", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "badge": "DONE", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "badge": "DONE", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "badge": "DONE", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "badge": "DONE", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "badge": "DONE", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "badge": "DONE", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "badge": "DONE", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "badge": "DONE", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "badge": "DONE", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "badge": "DONE", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "badge": "DONE", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "edges": [{"from": "W15", "to": "W19", "kind": "queue"}, {"from": "W16", "to": "W20", "kind": "queue"}, {"from": "W19", "to": "W20", "kind": "queue"}]}/*__BOARD_DATA_END__*/;
+    window.__COSMOS_LIVE_MODE__ = /*__COSMOS_LIVE_MODE_START__*/false/*__COSMOS_LIVE_MODE_END__*/;
+
+    // =========================================================================
+    // 1. OPEN-SOURCE WEBGL / GLSL COSMIC ENGINE (MIT / UNLICENSE / NASA PD)
+    //    - Ashima Arts / Stefan Gustavson webgl-noise (MIT)
+    //    - wwwtyro/space-3d & space-scene-2d architecture (Unlicense)
+    //    - Hue-Jhan/Black-Hole-Simulator & oseiskar/black-hole (MIT)
+    // =========================================================================
+    const VERT_SRC = `
+      attribute vec2 a_pos;
+      uniform vec2 u_res;
+      uniform vec4 u_rect; // (cx, cy, halfW, halfH) in CSS px; halfW <= 0 => fullscreen
+      varying vec2 v_uv;
+      void main() {
+        v_uv = a_pos;
+        vec2 clip;
+        if (u_rect.z <= 0.0) {
+          clip = a_pos;
+        } else {
+          vec2 px = u_rect.xy + a_pos * u_rect.zw;
+          vec2 ndc = (px / u_res) * 2.0 - 1.0;
+          clip = vec2(ndc.x, -ndc.y);
+        }
+        gl_Position = vec4(clip, 0.0, 1.0);
+      }
+    `;
+
+    // MIT License: Copyright (C) 2011 Ashima Arts / Stefan Gustavson (https://github.com/stegu/webgl-noise)
+    const SNOISE_GLSL = `
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec4 permute(vec4 x) { return mod289(((x * 34.0) + 10.0) * x); }
+      vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+      float snoise(vec3 v) {
+        const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+        const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+        vec3 i  = floor(v + dot(v, C.yyy));
+        vec3 x0 = v - i + dot(i, C.xxx);
+        vec3 g = step(x0.yzx, x0.xyz);
+        vec3 l = 1.0 - g;
+        vec3 i1 = min(g.xyz, l.zxy);
+        vec3 i2 = max(g.xyz, l.zxy);
+        vec3 x1 = x0 - i1 + C.xxx;
+        vec3 x2 = x0 - i2 + C.yyy;
+        vec3 x3 = x0 - D.yyy;
+        i = mod289(i);
+        vec4 p = permute(permute(permute(
+          i.z + vec4(0.0, i1.z, i2.z, 1.0))
+          + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+          + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+        float n_ = 0.142857142857;
+        vec3 ns = n_ * D.wyz - D.xzx;
+        vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+        vec4 x_ = floor(j * ns.z);
+        vec4 y_ = floor(j - 7.0 * x_);
+        vec4 x = x_ * ns.x + ns.yyyy;
+        vec4 y = y_ * ns.x + ns.yyyy;
+        vec4 h = 1.0 - abs(x) - abs(y);
+        vec4 b0 = vec4(x.xy, y.xy);
+        vec4 b1 = vec4(x.zw, y.zw);
+        vec4 s0 = floor(b0) * 2.0 + 1.0;
+        vec4 s1 = floor(b1) * 2.0 + 1.0;
+        vec4 sh = -step(h, vec4(0.0));
+        vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+        vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+        vec3 p0 = vec3(a0.xy, h.x);
+        vec3 p1 = vec3(a0.zw, h.y);
+        vec3 p2 = vec3(a1.xy, h.z);
+        vec3 p3 = vec3(a1.zw, h.w);
+        vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+        p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+        vec4 m = max(0.5 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+        m = m * m;
+        return 105.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+      }
+
+      float fbm4(vec3 p) {
+        float f = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          f += amp * snoise(p);
+          p = p * 2.03 + vec3(13.1, 7.7, 5.3);
+          amp *= 0.5;
+        }
+        return f;
+      }
+    `;
+
+    // Pass 1: Deep Space Volumetric FBM Nebula + Milky Way Dust Rift + 3-Layer Starfield + Spiral Galaxies
+    const FRAG_COSMOS = `
+      precision highp float;
+      varying vec2 v_uv;
+      uniform vec2 u_res;
+      uniform float u_time;
+      uniform float u_showNebula;
+      ${SNOISE_GLSL}
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(234.34, 435.345));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
+      vec3 starLayer(vec2 uv, float scale, float seed, float time, float twinkleAmp) {
+        vec2 gv = fract(uv * scale) - 0.5;
+        vec2 id = floor(uv * scale) + seed;
+        float rnd = hash21(id);
+        if (rnd < 0.78) return vec3(0.0);
+        vec2 offs = vec2(fract(rnd * 31.7) - 0.5, fract(rnd * 97.3) - 0.5) * 0.72;
+        float d = length(gv - offs);
+        float size = mix(0.014, 0.052, pow(fract(rnd * 17.3), 3.0));
+        float core = smoothstep(size, 0.0, d);
+        float halo = exp(-d * 26.0) * (rnd > 0.96 ? 0.55 : 0.14);
+        float spikes = 0.0;
+        if (rnd > 0.974) {
+          vec2 dp = gv - offs;
+          float sx = exp(-abs(dp.y) * 95.0) * exp(-abs(dp.x) * 14.0);
+          float sy = exp(-abs(dp.x) * 95.0) * exp(-abs(dp.y) * 14.0);
+          spikes = (sx + sy) * 0.55;
+        }
+        float tw = 1.0 - twinkleAmp + twinkleAmp * sin(time * (1.2 + fract(rnd * 11.1) * 2.6) + rnd * 62.83);
+        vec3 col = mix(vec3(0.68, 0.84, 1.0), vec3(1.0, 0.90, 0.76), fract(rnd * 43.9));
+        if (fract(rnd * 71.0) > 0.85) col = vec3(0.76, 0.74, 1.0);
+        return col * (core + halo + spikes) * tw;
+      }
+
+      vec3 spiralGalaxy(vec2 uv, vec2 center, float radius, float tilt, float rot, vec3 coreCol, vec3 armCol) {
+        vec2 p = (uv - center) / radius;
+        float c = cos(rot), s = sin(rot);
+        p = mat2(c, -s, s, c) * p;
+        p.y /= tilt;
+        float r = length(p);
+        if (r > 1.8) return vec3(0.0);
+        float ang = atan(p.y, p.x);
+        float spiral = 0.5 + 0.5 * cos(2.0 * ang - 6.5 * log(max(r, 0.03)));
+        float disk = exp(-r * 2.8) * (0.35 + 0.65 * pow(spiral, 1.8));
+        float bulge = exp(-r * r * 18.0);
+        return coreCol * bulge * 0.76 + armCol * disk * 0.36;
+      }
+
+      void main() {
+        float aspect = u_res.x / max(u_res.y, 1.0);
+        vec2 uv = v_uv * 0.5 + 0.5;
+        vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+
+        vec3 col = mix(vec3(0.008, 0.015, 0.042), vec3(0.022, 0.038, 0.098), exp(-dot(p, p) * 1.35));
+
+        if (u_showNebula > 0.5) {
+          float diag = (p.x * 0.68 + p.y * 0.73);
+          float perp = (-p.x * 0.73 + p.y * 0.68);
+          float mwBand = exp(-perp * perp * 6.2);
+
+          vec3 np = vec3(p * 1.65, u_time * 0.012);
+          vec3 warp = vec3(fbm4(np + vec3(1.7, 3.2, 0.0)), fbm4(np + vec3(5.2, 1.3, 2.1)), 0.0);
+          float n1 = fbm4(np + warp * 0.85);
+          float n2 = fbm4(np * 2.2 - warp * 0.55 + vec3(4.1, 2.3, 1.7));
+
+          float gas = smoothstep(-0.22, 0.72, n1 * 0.7 + n2 * 0.35);
+          float wisps = smoothstep(0.05, 0.85, abs(n2));
+
+          vec3 indigo = vec3(0.11, 0.17, 0.46);
+          vec3 violet = vec3(0.33, 0.14, 0.48);
+          vec3 teal   = vec3(0.07, 0.32, 0.44);
+          vec3 amber  = vec3(0.56, 0.30, 0.13);
+
+          vec3 nebCol = mix(indigo, violet, smoothstep(-0.3, 0.5, n2));
+          nebCol = mix(nebCol, teal, smoothstep(0.1, 0.65, warp.x) * 0.65);
+          nebCol += amber * mwBand * smoothstep(0.15, 0.75, n1) * 0.56;
+
+          float riftNoise = fbm4(vec3(diag * 2.4, perp * 4.2, 3.7));
+          float dustRift = exp(-pow(perp - riftNoise * 0.12, 2.0) * 65.0) * mwBand;
+
+          float density = (0.28 + 0.72 * mwBand) * gas + wisps * 0.18 * mwBand;
+          col = col * exp(-dustRift * 0.78) + nebCol * density * 0.44 * (1.0 - dustRift * 0.65);
+
+          col += spiralGalaxy(p, vec2(-0.46 * aspect * 0.78, 0.30), 0.125, 0.40, 0.52, vec3(1.0, 0.88, 0.74), vec3(0.45, 0.68, 1.0));
+          col += spiralGalaxy(p, vec2(0.44 * aspect * 0.78, -0.32), 0.095, 0.35, -0.68, vec3(1.0, 0.84, 0.78), vec3(0.70, 0.52, 0.96));
+        }
+
+        vec2 drift = vec2(u_time * 0.0022, -u_time * 0.0012);
+        col += starLayer(p + drift * 0.25, 22.0, 1.0, u_time, 0.14) * 0.45;
+        col += starLayer(p + drift * 0.55, 13.5, 19.3, u_time, 0.24) * 0.75;
+        col += starLayer(p + drift * 1.00, 7.2, 47.7, u_time, 0.32) * 1.05;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // Pass 2: Transparent-Alpha Gargantua Black Hole Shader (Schwarzschild Geodesic Raymarching + Doppler Disk)
+    const FRAG_BLACKHOLE = `
+      precision highp float;
+      varying vec2 v_uv;
+      uniform float u_time;
+      uniform float u_tilt;
+      uniform float u_dimmed;
+      ${SNOISE_GLSL}
+
+      vec4 evalAccretionDisk(vec3 hitPos, vec3 rd, float rInner, float rOuter, float time) {
+        float r = length(hitPos.xz);
+        if (r < rInner * 0.92 || r > rOuter) return vec4(0.0);
+
+        float angle = atan(hitPos.z, hitPos.x);
+        float orbitalSpeed = 1.85 / pow(max(r, 0.6), 0.72);
+        float swirlPhase = angle - time * orbitalSpeed + 4.0 / max(r, 0.55);
+
+        vec3 sc = vec3(r * 4.2, cos(swirlPhase) * 2.4, sin(swirlPhase) * 2.4);
+        float nA = snoise(sc);
+        float nB = snoise(vec3(r * 9.5, cos(swirlPhase * 2.0 + 1.3) * 3.2, sin(swirlPhase * 2.0 + 1.3) * 3.2));
+        float rings = 0.55 + 0.45 * sin(r * 16.0 - time * 1.4 + nA * 2.4);
+        float filaments = smoothstep(-0.32, 0.76, nA * 0.62 + nB * 0.38) * rings;
+
+        float radialMask = smoothstep(rInner * 0.92, rInner * 1.08, r) * (1.0 - smoothstep(rOuter * 0.52, rOuter, r));
+
+        vec3 tangent = normalize(vec3(-hitPos.z, 0.0, hitPos.x));
+        float doppler = dot(tangent, -rd);
+        float beaming = pow(clamp(1.0 + 0.34 * doppler, 0.62, 1.42), 1.8);
+
+        float heat = clamp(1.0 - (r - rInner) / (rOuter - rInner), 0.0, 1.0);
+        vec3 diskCol = mix(vec3(0.62, 0.18, 0.58), vec3(0.98, 0.42, 0.10), smoothstep(0.0, 0.42, heat));
+        diskCol = mix(diskCol, vec3(1.0, 0.82, 0.44), smoothstep(0.35, 0.80, heat));
+        diskCol = mix(diskCol, vec3(1.0, 0.98, 0.92), smoothstep(0.76, 1.0, heat) * clamp(beaming * 0.68, 0.0, 1.0));
+
+        float alpha = clamp(radialMask * (0.36 + 0.82 * filaments) * clamp(beaming * 0.85, 0.48, 1.25), 0.0, 0.96);
+        return vec4(diskCol * (1.20 + 0.55 * filaments) * beaming, alpha);
+      }
+
+      void main() {
+        vec2 uv = v_uv;
+        float quadFade = 1.0 - smoothstep(0.88, 0.996, max(abs(uv.x), abs(uv.y)));
+        if (quadFade <= 0.001) discard;
+
+        float ct = cos(u_tilt), st = sin(u_tilt);
+        vec2 p = mat2(ct, -st, st, ct) * uv;
+
+        vec3 ro = vec3(0.0, 0.52, -4.0);
+        vec3 fwd = normalize(-ro);
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+        vec3 up = cross(fwd, right);
+        vec3 rd = normalize(fwd * 2.05 + right * (p.x * 1.85) + up * (p.y * 1.85));
+
+        float rs = 0.50;
+        float shadowR = 0.55;
+        float rInner = 0.94;
+        float rOuter = 2.65;
+
+        vec3 pos = ro;
+        vec3 vel = rd;
+        vec3 accumCol = vec3(0.0);
+        float accumAlpha = 0.0;
+        float hitHorizon = 0.0;
+        float minDist = 10.0;
+
+        for (int i = 0; i < 84; i++) {
+          float r = length(pos);
+          if (r < shadowR) {
+            hitHorizon = 1.0;
+            break;
+          }
+          minDist = min(minDist, r);
+          if (r > 5.8 && dot(pos, vel) > 0.0) break;
+
+          vec3 h = cross(pos, vel);
+          float h2 = dot(h, h);
+          float r2 = r * r;
+          vec3 accel = -1.5 * rs * h2 / (r2 * r2 * r) * pos;
+
+          float dt = clamp(0.062 * r, 0.026, 0.18);
+          vec3 nextVel = normalize(vel + accel * dt);
+          vec3 nextPos = pos + 0.5 * (vel + nextVel) * dt;
+
+          if ((pos.y > 0.0 && nextPos.y <= 0.0) || (pos.y < 0.0 && nextPos.y >= 0.0)) {
+            float frac = abs(pos.y) / max(abs(pos.y - nextPos.y), 1e-5);
+            vec3 hitPlane = mix(pos, nextPos, frac);
+            vec4 dSample = evalAccretionDisk(hitPlane, rd, rInner, rOuter, u_time);
+            if (dSample.a > 0.001) {
+              accumCol += (1.0 - accumAlpha) * dSample.rgb * dSample.a;
+              accumAlpha += (1.0 - accumAlpha) * dSample.a;
+            }
+          }
+
+          pos = nextPos;
+          vel = nextVel;
+        }
+
+        float photonBand = (1.0 - hitHorizon) * exp(-pow(max(minDist - shadowR, 0.0) * 14.0, 1.35));
+        vec3 photonCol = vec3(1.0, 0.88, 0.62) * photonBand * 1.48;
+
+        float radial2d = length(uv);
+        float outerHalo = (1.0 - hitHorizon) * exp(-radial2d * 4.0) * 0.30;
+        vec3 haloCol = vec3(0.92, 0.44, 0.16) * outerHalo;
+
+        float dimMul = mix(1.0, 0.28, u_dimmed);
+        vec3 finalCol = (accumCol + (1.0 - accumAlpha) * (photonCol + haloCol)) * quadFade * dimMul;
+        float finalAlpha = clamp(max(hitHorizon, max(accumAlpha, photonBand * 0.96 + outerHalo)), 0.0, 1.0) * quadFade * dimMul;
+
+        gl_FragColor = vec4(finalCol, finalAlpha);
+      }
+    `;
+
+    // Pass 3: Multi-Archetype 3D Rotating Ray-Sphere Planets + Analytical 3D Ring Occlusion & Shadows
+    const FRAG_PLANET = `
+      precision highp float;
+      varying vec2 v_uv;
+      uniform float u_time;
+      uniform float u_type;     // 0=Ocean, 1=Saturn, 2=EmeraldAurora, 3=AmethystIce, 4=AmberQueued, 5=VolcanicFailed, 6=GoldenOTA, 7=ObsidianRemnant
+      uniform float u_seed;
+      uniform float u_selected;
+      uniform float u_dimmed;
+      ${SNOISE_GLSL}
+
+      mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, s,  0.0, 1.0, 0.0,  -s, 0.0, c); }
+      mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, -s, 0.0,  s, c, 0.0,  0.0, 0.0, 1.0); }
+      mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0,  0.0, c, -s,  0.0, s, c); }
+
+      vec4 shadePlanetSurface(vec3 n, vec3 viewDir, vec3 sunDir, float time) {
+        float spinSpeed = (u_type > 5.5 && u_type < 6.5) ? 0.14 : ((u_type > 3.5 && u_type < 4.5) ? 0.08 : 0.11);
+        vec3 p = rotY(time * spinSpeed + u_seed * 6.283) * n;
+
+        vec3 albedo = vec3(0.2);
+        vec3 emissive = vec3(0.0);
+        float specPow = 24.0;
+        float specStrength = 0.25;
+        vec3 atmoCol = vec3(0.3, 0.7, 1.0);
+        float atmoStrength = 0.75;
+
+        if (u_type < 0.5) {
+          float cont = fbm4(p * 2.1 + vec3(u_seed * 3.1));
+          float detail = fbm4(p * 5.2 - vec3(u_seed));
+          float land = smoothstep(0.04, 0.18, cont + detail * 0.22);
+          vec3 ocean = mix(vec3(0.02, 0.14, 0.36), vec3(0.05, 0.42, 0.72), smoothstep(-0.35, 0.06, cont));
+          vec3 terr  = mix(vec3(0.11, 0.44, 0.32), vec3(0.42, 0.56, 0.34), smoothstep(0.12, 0.55, detail));
+          albedo = mix(ocean, terr, land);
+          float ice = smoothstep(0.74, 0.88, abs(p.y) + cont * 0.14);
+          albedo = mix(albedo, vec3(0.92, 0.96, 1.0), ice);
+
+          vec3 cp = rotY(time * 0.065) * p;
+          float clouds = smoothstep(0.08, 0.58, fbm4(cp * 3.1 + vec3(fbm4(cp * 2.0), 0.0, 1.2)));
+          albedo = mix(albedo, vec3(0.94, 0.98, 1.0), clouds * 0.72);
+          specStrength = mix(0.65, 0.06, max(land, clouds));
+          specPow = 36.0;
+          atmoCol = vec3(0.22, 0.74, 1.0);
+        } else if (u_type < 1.5) {
+          float turb = fbm4(p * 3.8 + vec3(u_seed * 2.0)) * 0.28;
+          float lat = p.y * 7.5 + turb * 2.2;
+          float bands = sin(lat * 3.14159) * 0.5 + 0.5;
+          float storm = smoothstep(0.35, 0.72, fbm4(vec3(p.x * 4.5, p.y * 8.0, p.z * 4.5)));
+          vec3 c1 = vec3(0.90, 0.85, 0.74);
+          vec3 c2 = vec3(0.55, 0.48, 0.74);
+          vec3 c3 = vec3(0.32, 0.34, 0.62);
+          albedo = mix(c2, c1, bands);
+          albedo = mix(albedo, c3, storm * 0.45);
+          specStrength = 0.12;
+          atmoCol = vec3(0.60, 0.68, 1.0);
+        } else if (u_type < 2.5) {
+          float bio = fbm4(p * 2.6 + vec3(u_seed));
+          float rivers = smoothstep(0.0, 0.14, abs(fbm4(p * 4.4)));
+          albedo = mix(vec3(0.02, 0.22, 0.24), vec3(0.08, 0.58, 0.52), smoothstep(-0.2, 0.45, bio));
+          albedo = mix(vec3(0.16, 0.86, 0.72), albedo, rivers);
+          float auroraMask = smoothstep(0.55, 0.82, abs(p.y)) * (1.0 - smoothstep(0.84, 0.98, abs(p.y)));
+          float curtain = smoothstep(0.1, 0.7, sin(atan(p.z, p.x) * 5.0 + time * 1.4 + fbm4(p * 4.0) * 4.0));
+          emissive = vec3(0.18, 0.98, 0.76) * auroraMask * curtain * 0.85;
+          specStrength = 0.32;
+          atmoCol = vec3(0.18, 0.92, 0.80);
+        } else if (u_type < 3.5) {
+          float swirl = fbm4(p * 3.0 + vec3(u_seed * 4.0));
+          float band = 0.5 + 0.5 * cos(p.y * 10.0 + swirl * 3.2);
+          albedo = mix(vec3(0.24, 0.12, 0.46), vec3(0.66, 0.46, 0.96), band);
+          albedo = mix(albedo, vec3(0.88, 0.82, 1.0), smoothstep(0.25, 0.65, swirl) * 0.42);
+          specStrength = 0.45;
+          specPow = 42.0;
+          atmoCol = vec3(0.76, 0.54, 1.0);
+        } else if (u_type < 4.5) {
+          float regolith = fbm4(p * 3.4 + vec3(u_seed));
+          float craters = smoothstep(0.32, 0.58, abs(fbm4(p * 7.2)));
+          albedo = mix(vec3(0.38, 0.18, 0.05), vec3(0.94, 0.62, 0.22), smoothstep(-0.3, 0.5, regolith));
+          albedo *= (0.78 + 0.22 * craters);
+          emissive = vec3(0.42, 0.22, 0.04) * smoothstep(0.15, 0.75, regolith) * 0.35;
+          specStrength = 0.12;
+          atmoCol = vec3(0.98, 0.74, 0.28);
+          atmoStrength = 0.68;
+        } else if (u_type < 5.5) {
+          float crust = fbm4(p * 3.2 + vec3(u_seed));
+          float cracks = 1.0 - smoothstep(0.02, 0.13, abs(fbm4(p * 4.8 + vec3(time * 0.03))));
+          albedo = mix(vec3(0.06, 0.03, 0.05), vec3(0.18, 0.06, 0.08), smoothstep(-0.3, 0.4, crust));
+          float pulse = 0.82 + 0.18 * sin(time * 2.8 + u_seed * 10.0);
+          emissive = mix(vec3(0.95, 0.16, 0.24), vec3(1.0, 0.68, 0.18), cracks) * cracks * 1.45 * pulse;
+          specStrength = 0.12;
+          atmoCol = vec3(0.98, 0.24, 0.36);
+          atmoStrength = 0.72;
+        } else if (u_type < 6.5) {
+          float clouds = fbm4(p * 2.8 + vec3(0.0, time * 0.04, 0.0));
+          float band = 0.5 + 0.5 * sin(p.y * 6.5 + clouds * 2.5);
+          albedo = mix(vec3(0.76, 0.46, 0.09), vec3(1.0, 0.88, 0.52), band * 0.65 + 0.35 * smoothstep(-0.2, 0.5, clouds));
+          emissive = vec3(0.98, 0.74, 0.22) * (0.26 + 0.20 * smoothstep(0.1, 0.6, clouds));
+          specStrength = 0.62;
+          specPow = 48.0;
+          atmoCol = vec3(1.0, 0.88, 0.46);
+          atmoStrength = 1.10;
+        } else {
+          float crater = fbm4(p * 5.0 + vec3(u_seed));
+          albedo = mix(vec3(0.05, 0.06, 0.12), vec3(0.20, 0.18, 0.32), smoothstep(-0.2, 0.5, crater));
+          specStrength = 0.18;
+          atmoCol = vec3(0.68, 0.56, 0.98);
+          atmoStrength = 0.50;
+        }
+
+        float ndl = dot(n, sunDir);
+        float diff = smoothstep(-0.18, 0.92, ndl);
+        vec3 halfVec = normalize(sunDir + viewDir);
+        float spec = pow(max(dot(n, halfVec), 0.0), specPow) * specStrength * max(ndl, 0.0);
+        float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+
+        vec3 lit = albedo * (0.09 + 0.95 * diff) + vec3(1.0, 0.97, 0.92) * spec;
+        lit += atmoCol * fresnel * atmoStrength * (0.30 + 0.70 * smoothstep(-0.35, 0.6, ndl));
+        lit += emissive;
+        return vec4(lit, 1.0);
+      }
+
+      void main() {
+        float R = 0.476; // paired with halfSizeSvg = n.r * 2.1 so wide Saturn rings stay cleanly inside quadFade
+        float scale = 1.0 / R;
+        vec3 ro = vec3(v_uv * scale, 3.2);
+        vec3 rd = vec3(0.0, 0.0, -1.0);
+        vec3 viewDir = -rd;
+        vec3 sunDir = normalize(vec3(-0.62, 0.56, 0.55));
+
+        float b = dot(ro, rd);
+        float c = dot(ro, ro) - 1.0;
+        float disc = b * b - c;
+        float sphereHitT = 1e9;
+        vec4 sphereCol = vec4(0.0);
+
+        if (disc > 0.0) {
+          float t = -b - sqrt(disc);
+          sphereHitT = t;
+          vec3 hit = ro + rd * t;
+          vec3 n = normalize(hit);
+          sphereCol = shadePlanetSurface(n, viewDir, sunDir, u_time);
+          sphereCol.a = smoothstep(0.0, 0.09, disc);
+        }
+
+        bool hasRing = (abs(u_type - 1.0) < 0.2) || (abs(u_type - 3.0) < 0.2) || (abs(u_type - 4.0) < 0.2);
+        vec4 frontRing = vec4(0.0);
+        vec4 backRing  = vec4(0.0);
+        float ringShadowOnSphere = 1.0;
+
+        if (hasRing) {
+          float tiltZ = (abs(u_type - 3.0) < 0.2) ? 0.26 : -0.29;
+          float tiltX = 1.24;
+          mat3 ringRot = rotZ(tiltZ) * rotX(tiltX);
+          vec3 ringN = normalize(ringRot * vec3(0.0, 0.0, 1.0));
+          vec3 ringU = normalize(ringRot * vec3(1.0, 0.0, 0.0));
+          vec3 ringV = normalize(ringRot * vec3(0.0, 1.0, 0.0));
+
+          float rMin = (abs(u_type - 1.0) < 0.2) ? 1.28 : 1.32;
+          float rMax = (abs(u_type - 1.0) < 0.2) ? 1.88 : (abs(u_type - 3.0) < 0.2 ? 1.72 : 1.66);
+
+          if (disc > 0.0) {
+            vec3 hit = ro + rd * sphereHitT;
+            float denomS = dot(sunDir, ringN);
+            if (abs(denomS) > 0.001) {
+              float ts = -dot(hit, ringN) / denomS;
+              if (ts > 0.0) {
+                vec3 rHit = hit + sunDir * ts;
+                float rr = length(rHit);
+                if (rr > rMin && rr < rMax) {
+                  float gap = smoothstep(0.02, 0.06, abs(rr - (rMin + rMax) * 0.54));
+                  ringShadowOnSphere = mix(1.0, 0.55, gap);
+                }
+              }
+            }
+          }
+
+          float denom = dot(rd, ringN);
+          if (abs(denom) > 0.001) {
+            float tr = -dot(ro, ringN) / denom;
+            vec3 rPos = ro + rd * tr;
+            float rr = length(rPos);
+            if (rr >= rMin && rr <= rMax) {
+              float u = (rr - rMin) / (rMax - rMin);
+              float radialAA = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.92, 1.0, u));
+              float ang = atan(dot(rPos, ringV), dot(rPos, ringU));
+
+              vec3 rCol = vec3(0.86, 0.84, 0.96);
+              float rAlpha = 0.0;
+              if (abs(u_type - 1.0) < 0.2) {
+                float ringlets = 0.65 + 0.35 * sin(u * 38.0);
+                float cassini = smoothstep(0.02, 0.065, abs(u - 0.62));
+                rCol = mix(vec3(0.62, 0.66, 0.94), vec3(0.98, 0.94, 0.80), u);
+                rAlpha = radialAA * ringlets * cassini * 0.84;
+              } else if (abs(u_type - 3.0) < 0.2) {
+                rCol = mix(vec3(0.68, 0.86, 1.0), vec3(0.84, 0.64, 1.0), u);
+                rAlpha = radialAA * 0.74;
+              } else {
+                float dashes = smoothstep(-0.1, 0.2, sin(ang * 12.0 + u_time * 0.6));
+                rCol = vec3(0.99, 0.80, 0.34);
+                rAlpha = radialAA * dashes * 0.76 * smoothstep(0.22, 0.78, 1.0 - abs(u - 0.5) * 2.0);
+              }
+
+              float bSh = dot(rPos, sunDir);
+              vec3 perp = rPos - sunDir * bSh;
+              float inUmbra = (bSh < 0.0) ? (1.0 - smoothstep(0.94, 1.04, length(perp))) : 0.0;
+              rCol *= (1.0 - inUmbra * 0.78);
+
+              if (tr < sphereHitT) frontRing = vec4(rCol, rAlpha);
+              else backRing = vec4(rCol, rAlpha * 0.85);
+            }
+          }
+        }
+
+        sphereCol.rgb *= ringShadowOnSphere;
+
+        float d2d = length(v_uv) * scale;
+        float haloDist = max(d2d - 1.0, 0.0);
+        vec3 haloTint = (abs(u_type - 6.0) < 0.2) ? vec3(1.0, 0.82, 0.34)
+                      : (abs(u_type - 5.0) < 0.2) ? vec3(0.98, 0.24, 0.36)
+                      : (abs(u_type - 4.0) < 0.2) ? vec3(0.98, 0.70, 0.24)
+                      : (abs(u_type - 2.0) < 0.2) ? vec3(0.18, 0.88, 0.76)
+                      : (abs(u_type - 3.0) < 0.2) ? vec3(0.74, 0.52, 0.98)
+                      : vec3(0.24, 0.72, 0.98);
+        float haloAlpha = exp(-haloDist * 4.8) * (abs(u_type - 6.0) < 0.2 ? 0.58 : 0.34);
+        if (u_selected > 0.5) haloAlpha += exp(-haloDist * 7.2) * 0.42;
+
+        vec4 outCol = vec4(haloTint * haloAlpha, haloAlpha);
+        outCol.rgb = backRing.rgb * backRing.a + outCol.rgb * (1.0 - backRing.a);
+        outCol.a   = backRing.a + outCol.a * (1.0 - backRing.a);
+        outCol.rgb = sphereCol.rgb * sphereCol.a + outCol.rgb * (1.0 - sphereCol.a);
+        outCol.a   = sphereCol.a + outCol.a * (1.0 - sphereCol.a);
+        outCol.rgb = frontRing.rgb * frontRing.a + outCol.rgb * (1.0 - frontRing.a);
+        outCol.a   = frontRing.a + outCol.a * (1.0 - frontRing.a);
+
+        float quadFade = 1.0 - smoothstep(0.94, 0.998, max(abs(v_uv.x), abs(v_uv.y)));
+        float dimMul = mix(1.0, 0.24, u_dimmed);
+        gl_FragColor = vec4(outCol.rgb * quadFade * dimMul, outCol.a * quadFade * dimMul);
+      }
+    `;
+
+    function initCosmosWebGL(canvas) {
+      let gl = null;
+      try {
+        gl = canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'low-power' });
+      } catch (_) {
+        return null;
+      }
+      if (!gl) return null;
+
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.warn('GLSL compile error:', gl.getShaderInfoLog(s));
+          return null;
+        }
+        return s;
+      };
+
+      const link = (fragSrc) => {
+        const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+        const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
+        if (!vs || !fs) return null;
+        const p = gl.createProgram();
+        gl.attachShader(p, vs);
+        gl.attachShader(p, fs);
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          console.warn('GLSL link error:', gl.getProgramInfoLog(p));
+          return null;
+        }
+        return {
+          p,
+          a_pos: gl.getAttribLocation(p, 'a_pos'),
+          u_res: gl.getUniformLocation(p, 'u_res'),
+          u_rect: gl.getUniformLocation(p, 'u_rect'),
+          u_time: gl.getUniformLocation(p, 'u_time'),
+          u_showNebula: gl.getUniformLocation(p, 'u_showNebula'),
+          u_tilt: gl.getUniformLocation(p, 'u_tilt'),
+          u_type: gl.getUniformLocation(p, 'u_type'),
+          u_seed: gl.getUniformLocation(p, 'u_seed'),
+          u_selected: gl.getUniformLocation(p, 'u_selected'),
+          u_dimmed: gl.getUniformLocation(p, 'u_dimmed'),
+        };
+      };
+
+      const progCosmos = link(FRAG_COSMOS);
+      const progBH     = link(FRAG_BLACKHOLE);
+      const progPlanet = link(FRAG_PLANET);
+      if (!progCosmos || !progBH || !progPlanet) return null;
+
+      const quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+      return {
+        gl,
+        contextLost: false,
+        frameCount: 0,
+        renderFrame(cssW, cssH, tSec, showNebula, bhActor, planetActors) {
+          if (this.contextLost) return;
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          gl.disable(gl.BLEND);
+
+          gl.useProgram(progCosmos.p);
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+          gl.enableVertexAttribArray(progCosmos.a_pos);
+          gl.vertexAttribPointer(progCosmos.a_pos, 2, gl.FLOAT, false, 0, 0);
+          gl.uniform2f(progCosmos.u_res, cssW, cssH);
+          gl.uniform4f(progCosmos.u_rect, 0, 0, -1, -1);
+          gl.uniform1f(progCosmos.u_time, tSec);
+          gl.uniform1f(progCosmos.u_showNebula, showNebula ? 1.0 : 0.0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+          if (bhActor) {
+            gl.useProgram(progBH.p);
+            gl.enableVertexAttribArray(progBH.a_pos);
+            gl.vertexAttribPointer(progBH.a_pos, 2, gl.FLOAT, false, 0, 0);
+            gl.uniform2f(progBH.u_res, cssW, cssH);
+            gl.uniform4f(progBH.u_rect, bhActor.cx, bhActor.cy, bhActor.halfPx, bhActor.halfPx);
+            gl.uniform1f(progBH.u_time, tSec);
+            gl.uniform1f(progBH.u_tilt, -0.22);
+            gl.uniform1f(progBH.u_dimmed, bhActor.dimmed ? 1.0 : 0.0);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
+
+          if (planetActors && planetActors.length) {
+            gl.useProgram(progPlanet.p);
+            gl.enableVertexAttribArray(progPlanet.a_pos);
+            gl.vertexAttribPointer(progPlanet.a_pos, 2, gl.FLOAT, false, 0, 0);
+            gl.uniform2f(progPlanet.u_res, cssW, cssH);
+            gl.uniform1f(progPlanet.u_time, tSec);
+            for (const pl of planetActors) {
+              gl.uniform4f(progPlanet.u_rect, pl.cx, pl.cy, pl.halfPx, pl.halfPx);
+              gl.uniform1f(progPlanet.u_type, pl.type);
+              gl.uniform1f(progPlanet.u_seed, pl.seed);
+              gl.uniform1f(progPlanet.u_selected, pl.selected ? 1.0 : 0.0);
+              gl.uniform1f(progPlanet.u_dimmed, pl.dimmed ? 1.0 : 0.0);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+          }
+          this.frameCount++;
+        },
+      };
+    }
+
+    // =========================================================================
+    // 1B. GRACEFUL CANVAS2D FALLBACK (If WebGL Unavailable or Context Lost)
+    // =========================================================================
+    function createPrng(seedInit) {
+      let s = seedInit >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+
+    const STAR_SPECTRA = [
+      [158, 206, 255], [212, 232, 255], [255, 252, 244],
+      [255, 232, 186], [255, 202, 142], [220, 198, 255],
+    ];
+
+    const skyState = {
+      showNebula: true,
+      width: 0,
+      height: 0,
+      dpr: 1,
+      webgl: null,
+      usingWebGL: false,
+      startMs: performance.now(),
+      lastFrameAt: 0,
+      staticCanvas: null,
+      staticShowNebula: null,
+      midStars: [],
+    };
+
+    function rebuildStaticFallback2D() {
+      const { width: w, height: h, dpr, showNebula } = skyState;
+      if (!w || !h) return;
+      if (!skyState.staticCanvas) skyState.staticCanvas = document.createElement('canvas');
+      const off = skyState.staticCanvas;
+      off.width = Math.round(w * dpr);
+      off.height = Math.round(h * dpr);
+      const ctx = off.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const baseGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 16, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.72);
+      baseGrad.addColorStop(0, '#070c20');
+      baseGrad.addColorStop(0.5, '#040715');
+      baseGrad.addColorStop(1, '#010207');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const rand = createPrng(20261215);
+      const maxDim = Math.max(w, h);
+      if (showNebula) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const clouds = [
+          { x: 0.16 * w, y: 0.24 * h, r: maxDim * 0.42, rgb: [38, 44, 126], a: 0.2 },
+          { x: 0.84 * w, y: 0.22 * h, r: maxDim * 0.40, rgb: [20, 92, 132], a: 0.16 },
+          { x: 0.76 * w, y: 0.76 * h, r: maxDim * 0.44, rgb: [98, 40, 140], a: 0.18 },
+        ];
+        for (const c of clouds) {
+          const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
+          g.addColorStop(0, `rgba(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]},${c.a})`);
+          g.addColorStop(1, `rgba(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      for (let i = 0; i < 320; i++) {
+        const sx = rand() * w;
+        const sy = rand() * h;
+        const rad = 0.4 + rand() * 0.8;
+        const spec = STAR_SPECTRA[Math.floor(rand() * STAR_SPECTRA.length)];
+        ctx.fillStyle = `rgba(${spec[0]},${spec[1]},${spec[2]},${(0.2 + rand() * 0.5).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      skyState.midStars = Array.from({ length: 85 }, () => ({
+        x: rand() * w,
+        y: rand() * h,
+        r: 0.9 + rand() * 0.9,
+        rgb: STAR_SPECTRA[Math.floor(rand() * STAR_SPECTRA.length)],
+        phase: rand() * Math.PI * 2,
+        speed: 1.0 + rand() * 1.8,
+      }));
+      skyState.staticShowNebula = showNebula;
+    }
+
+    function drawFallback2D(nowMs) {
+      const canvas = document.getElementById('sky-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const { width: w, height: h, dpr } = skyState;
+      if (!w || !h) return;
+      if (!skyState.staticCanvas || skyState.staticShowNebula !== skyState.showNebula) {
+        rebuildStaticFallback2D();
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.drawImage(skyState.staticCanvas, 0, 0, w, h);
+      const tSec = nowMs * 0.001;
+      for (const s of skyState.midStars) {
+        const tw = 0.6 + 0.4 * Math.sin(tSec * s.speed + s.phase);
+        ctx.fillStyle = `rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${(0.75 * tw).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function resizeSkyCanvas() {
+      const canvas = document.getElementById('sky-canvas');
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (skyState.width === w && skyState.height === h && skyState.dpr === dpr) return;
+      skyState.width = w;
+      skyState.height = h;
+      skyState.dpr = dpr;
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      if (!skyState.usingWebGL) rebuildStaticFallback2D();
+    }
+
+    // =========================================================================
+    // 2. CAMERA, SCENE STATE, NODE METADATA & TOPOLOGICAL DAG LAYOUT
+    // =========================================================================
+    const state = {
+      view: 'tree',
+      doneExpanded: false,
+      selectedId: null,
+      hoverId: null,
+      query: '',
+      listDoneCollapsed: true,
+      sseStatus: window.__COSMOS_LIVE_MODE__ ? 'connecting' : 'static',
+    };
+
+    const camera = {
+      tx: 0,
+      ty: 0,
+      scale: 1,
+      dragging: false,
+      dragMoved: false,
+      startX: 0,
+      startY: 0,
+      origTx: 0,
+      origTy: 0,
+    };
+
+    let currentScene = null;
+    let currentFocusSet = null;
+    let otaCountdownTimer = null;
+
+    function escHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function safeSvgId(id) {
+      return String(id || 'n').replace(/[^A-Za-z0-9_-]/g, '_');
+    }
+
+    function linkifyNotes(text) {
+      return escHtml(text).replace(
+        /(https?:\/\/[^\s)）]+)/g,
+        '<a href="$1" target="_blank" rel="noopener" class="text-sky-300 hover:text-sky-200 underline underline-offset-2 break-all">$1</a>'
+      );
+    }
+
+    function shortModel(m) {
+      return String(m || '-')
+        .replace('gemini-4-neon-xhigh', 'Neon XHigh')
+        .replace('gemini-4-neon-high', 'Neon High')
+        .replace('gemini-4-hydrogen-high', 'Hydrogen High')
+        .replace('claude-opus-5-5-high', 'Claude Opus 5.5');
+    }
+
+    function hasActiveOta() {
+      const ota = BOARD_DATA && BOARD_DATA.ota;
+      return Boolean(ota && (ota.pageUrl || ota.qrDataUri));
+    }
+
+    // Generic, open-source-safe concise label heuristics (zero private repo/app names)
+    const LABEL_HEURISTICS = [
+      [/open-source|publish.*github|package.*publish|开源/i, '开源发布'],
+      [/webgl|shader|cosmos|black.?hole|宇宙|黑洞/i, 'WebGL 星域'],
+      [/sse|zero-reload|live server|本地服务器/i, '实时服务'],
+      [/queued|waiting|queue_board|排队/i, '排队调度'],
+      [/ota.*qr|remote.?install|装机|扫码/i, '远程装机'],
+      [/internal testing|testing hub|内测/i, '内测入口'],
+      [/rebase|conflict|merge|合流/i, '分支合流'],
+      [/3d.*layer|explode|multi-layer|分层/i, '3D 分层'],
+      [/3d.*showcase|rotatable|展台/i, '3D 展台'],
+      [/copyright|license|librar|版权|开源调研/i, '开源调研'],
+      [/language|locale|i18n|语言/i, '界面语言'],
+      [/tablet|portrait|responsive|layout|适配/i, '界面适配'],
+      [/player|playback|audio|播放/i, '播放优化'],
+      [/search|搜索/i, '搜索体验'],
+      [/chunker|segment|断句/i, '文本断句'],
+      [/ssd|ram disk|swap|内存|写盘/i, '护盘优化'],
+      [/pitfall|\/learn|skill|规范/i, '规范沉淀'],
+      [/dispatch|orchestr|调度/i, '调度引擎'],
+      [/ios-lock|xcodebuild|build|编译/i, '编译验证'],
+      [/paywall|subscription|订阅/i, '订阅优化'],
+      [/chapter|timestamp|章节/i, '章节解析'],
+      [/pinyin|拼音/i, '拼音渲染'],
+      [/transcri|转录/i, '转录性能'],
+      [/research|audit|调研|审计/i, '技术调研'],
+    ];
+
+    function autoShortLabel(t) {
+      const raw = String(t.task || '').trim();
+      const blob = `${raw} ${t.target || ''}`;
+      for (const [re, zh] of LABEL_HEURISTICS) {
+        if (re.test(blob)) return zh;
+      }
+      const cjk = raw.match(/[\u4e00-\u9fa5]{2,6}/);
+      if (cjk) return cjk[0];
+
+      const stop = new Set([
+        'fix', 'add', 'update', 'upgrade', 'build', 'research', 'audit',
+        'refactor', 'implement', 'create', 'persist', 'redesign', 'fetch',
+        'resolve', 'package', 'publish', 'the', 'for', 'and', 'with',
+        'free', 'new', 'to', 'in', 'of', 'on', 'a', 'page', 'not',
+      ]);
+      const tokens = raw
+        .replace(/[^A-Za-z0-9\s.-]/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(w => w.length > 1 && !stop.has(w.toLowerCase()));
+      if (tokens.length) {
+        const picked = tokens.slice(0, 2).join(' ');
+        if (picked.length <= 13) return picked;
+        return tokens[0].slice(0, 12);
+      }
+      return t.project && t.project !== 'General' ? t.project : t.id;
+    }
+
+    function workerSeed(id) {
+      let h = 2166136261;
+      const s = String(id || 'W0');
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return (h % 1000) / 1000;
+    }
+
+    function workerArchetypeIndex(id) {
+      const m = String(id || '').match(/(\d+)\s*$/);
+      if (m) return parseInt(m[1], 10) % 4;
+      return Math.floor(workerSeed(id) * 4) % 4;
+    }
+
+    function nodePlanetShaderType(n) {
+      if (n.id === 'SHIP') return 6.0;
+      if (n.isCapturedRemnant || n.group === 'done') return 7.0;
+      if (n.group === 'blocked') return 5.0;
+      if (n.group === 'waiting' || n.group === 'locked') return 4.0;
+      return (typeof n.visualArchetype === 'number') ? n.visualArchetype : workerArchetypeIndex(n.id);
+    }
+
+    function buildFullNodeDirectory() {
+      const dir = new Map();
+      const tasks = BOARD_DATA.tasks || [];
+      for (const t of tasks) {
+        dir.set(t.id, {
+          ...t,
+          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+          label: autoShortLabel(t),
+          zhTitle: t.task,
+          desc: t.task,
+          virtual: false,
+        });
+      }
+
+      const activeTasks = tasks.filter(t => t.group !== 'done');
+      const doneCount = tasks.length - activeTasks.length;
+      const shipReady = tasks.length > 0 && activeTasks.length === 0;
+      const latestTime = tasks.map(t => t.time || '').filter(Boolean).sort().pop() || '';
+      const gateNames = activeTasks.map(t => t.id).join(' / ');
+      const otaOn = hasActiveOta();
+      const ota = BOARD_DATA.ota;
+
+      const shipSubLabel = otaOn
+        ? [ota.commit, ota.sizeMb, '点击扫码装机'].filter(Boolean).join(' · ')
+        : (tasks.length ? `${doneCount}/${tasks.length} 已完成 · 点击查看总览` : '等待任务写入');
+
+      dir.set('SHIP', {
+        id: 'SHIP',
+        label: otaOn ? '装机就绪' : '目标就绪',
+        subLabel: shipSubLabel,
+        zhTitle: otaOn ? (ota.title || '远程装机就绪') : '里程碑 / 全部任务汇总',
+        desc: otaOn
+          ? '内置最新已验证远程安装二维码与 Safari 直装入口；点击此金色行星即可展开扫码卡片。'
+          : '所有进行中与排队任务完成后自动点亮，可执行最终验收、预览或发布。',
+        task: otaOn ? (ota.title || '远程装机就绪') : '里程碑汇总',
+        project: otaOn ? 'Remote Install' : 'Milestone',
+        model: 'Chief-of-Staff',
+        target: `${doneCount}/${tasks.length} tasks`,
+        group: shipReady ? 'done' : 'locked',
+        badge: otaOn ? 'OTA READY' : (shipReady ? 'READY' : (tasks.length ? 'LOCKED' : 'WAITING')),
+        time: shipReady ? latestTime : '',
+        notes: tasks.length === 0
+          ? '在 BOARD.md 写入任务行后自动生成星域节点。'
+          : (shipReady
+            ? '所有活跃与排队任务均已完成，可进行最终验收或发布！'
+            : `当前仍有 ${activeTasks.length} 个未完成节点（${gateNames}）。`),
+        dependsOn: [],
+        virtual: true,
+        hasOta: otaOn,
+      });
+
+      return dir;
+    }
+
+    function chunkArray(arr, maxPerRow) {
+      if (!arr.length) return [];
+      const rowCount = Math.ceil(arr.length / maxPerRow);
+      const base = Math.floor(arr.length / rowCount);
+      const rem = arr.length % rowCount;
+      const rows = [];
+      let idx = 0;
+      for (let r = 0; r < rowCount; r++) {
+        const size = base + (r < rem ? 1 : 0);
+        rows.push(arr.slice(idx, idx + size));
+        idx += size;
+      }
+      return rows;
+    }
+
+    function spreadX(count, width, minMargin, maxStep = 160) {
+      if (count <= 0) return [];
+      if (count === 1) return [width / 2];
+      const usable = width - minMargin * 2;
+      const maxSpan = Math.min(usable, (count - 1) * maxStep);
+      const start = (width - maxSpan) / 2;
+      const step = maxSpan / (count - 1);
+      return Array.from({ length: count }, (_, i) => Math.round(start + i * step));
+    }
+
+    function relaxRowX(itemsWithIdealX, width, minMargin, minGap) {
+      if (!itemsWithIdealX.length) return [];
+      const sorted = itemsWithIdealX
+        .map((it, origIdx) => ({ ...it, origIdx, x: Math.max(minMargin, Math.min(width - minMargin, it.idealX)) }))
+        .sort((a, b) => a.x - b.x || a.origIdx - b.origIdx);
+
+      // Push apart collisions left-to-right then right-to-left
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 1; i < sorted.length; i++) {
+          const need = sorted[i - 1].x + minGap;
+          if (sorted[i].x < need) {
+            const shift = (need - sorted[i].x) / 2;
+            sorted[i - 1].x -= shift;
+            sorted[i].x += shift;
+          }
+        }
+        // Clamp within margins
+        if (sorted[0].x < minMargin) {
+          const d = minMargin - sorted[0].x;
+          for (const it of sorted) it.x += d;
+        }
+        const last = sorted[sorted.length - 1];
+        if (last.x > width - minMargin) {
+          const d = last.x - (width - minMargin);
+          for (const it of sorted) it.x -= d;
+        }
+        for (const it of sorted) {
+          it.x = Math.round(Math.max(minMargin, Math.min(width - minMargin, it.x)));
+        }
+      }
+      return sorted;
+    }
+
+    function computeLiveLayers(liveTasks) {
+      const liveById = new Map(liveTasks.map(t => [t.id, t]));
+      const layerMap = new Map();
+
+      function resolveLayer(id, visiting) {
+        if (layerMap.has(id)) return layerMap.get(id);
+        const t = liveById.get(id);
+        if (!t) return 0;
+        const liveDeps = (t.dependsOn || []).filter(d => liveById.has(d) && d !== id);
+        if (!liveDeps.length) {
+          // Independent active/blocked sit at layer 0; standalone waiting without explicit live predecessor sits at layer 0 unless there are active tasks
+          const base = 0;
+          layerMap.set(id, base);
+          return base;
+        }
+        if (visiting.has(id)) return 1;
+        visiting.add(id);
+        let maxPred = 0;
+        for (const d of liveDeps) {
+          maxPred = Math.max(maxPred, resolveLayer(d, visiting));
+        }
+        visiting.delete(id);
+        const depth = Math.min(4, maxPred + 1);
+        layerMap.set(id, depth);
+        return depth;
+      }
+
+      for (const t of liveTasks) resolveLayer(t.id, new Set());
+
+      // Group into ordered layer buckets: layer 0 (bottom frontier) -> layer N (upper queued chain)
+      const maxLayer = liveTasks.reduce((m, t) => Math.max(m, layerMap.get(t.id) || 0), 0);
+      const layers = [];
+      for (let l = 0; l <= maxLayer; l++) {
+        const bucket = liveTasks.filter(t => (layerMap.get(t.id) || 0) === l);
+        if (bucket.length) layers.push({ depth: l, items: bucket });
+      }
+      return { layers, liveById, layerMap };
+    }
+
+    function buildTreeScene(dir) {
+      const allTasks = BOARD_DATA.tasks || [];
+      const doneTasks = allTasks.filter(t => t.group === 'done').map(t => dir.get(t.id));
+      const liveTasks = allTasks.filter(t => t.group !== 'done').map(t => dir.get(t.id));
+      const shipNode = dir.get('SHIP');
+
+      const { layers, liveById } = computeLiveLayers(liveTasks);
+      const expanded = state.doneExpanded;
+      const doneColsPerRow = doneTasks.length > 24 ? 7 : 6;
+      const doneRowChunks = expanded ? chunkArray(doneTasks, doneColsPerRow) : [];
+
+      const maxLivePerLayer = layers.reduce((m, l) => Math.max(m, Math.min(5, l.items.length)), 1);
+      const maxDoneCols = doneRowChunks.reduce((m, r) => Math.max(m, r.length), 1);
+      const maxCols = Math.max(maxLivePerLayer, expanded ? maxDoneCols : 1);
+
+      const W = expanded
+        ? Math.max(760, maxCols * 116 + 100)
+        : Math.max(700, maxCols * 144 + 130);
+      const CX = W / 2;
+
+      const nodes = new Map();
+      const edges = [];
+
+      // 1. Summit Golden Planet (SHIP / 装机就绪 with integrated QR core)
+      const shipR = expanded ? 29 : 34;
+      let curY = expanded ? 68 : 78;
+      nodes.set('SHIP', { ...shipNode, x: CX, y: curY, r: shipR });
+
+      // 2. Live DAG Layers — placed top-to-bottom from highest queued depth down to Layer 0 active frontier!
+      //    So visually, flow travels UPWARD: Black Hole -> Active (Layer 0) -> Queued (Layer 1..N) -> 装机就绪!
+      //    First compute Layer 0 X coordinates so dependent upper layers can align right above their predecessor(s).
+      const computedX = new Map();
+      const rowSubBucketsByLayer = new Map();
+      const maxPerRow = 5;
+
+      for (const layer of layers) {
+        const subRows = chunkArray(layer.items, maxPerRow);
+        rowSubBucketsByLayer.set(layer.depth, subRows);
+        if (layer.depth === 0) {
+          for (const sub of subRows) {
+            const xs = spreadX(sub.length, W, 112, 196);
+            sub.forEach((t, i) => computedX.set(t.id, xs[i]));
+          }
+        } else {
+          for (const sub of subRows) {
+            const withIdeal = sub.map((t, i) => {
+              const preds = (t.dependsOn || []).filter(d => computedX.has(d));
+              let idealX;
+              if (preds.length) {
+                idealX = preds.reduce((sum, d) => sum + computedX.get(d), 0) / preds.length;
+              } else {
+                const fallbackXs = spreadX(sub.length, W, 112, 180);
+                idealX = fallbackXs[i];
+              }
+              return { task: t, idealX };
+            });
+            const relaxed = relaxRowX(withIdeal, W, 108, 138);
+            for (const r of relaxed) computedX.set(r.task.id, r.x);
+          }
+        }
+      }
+
+      // Assign visually distinct 3D planet archetypes across concurrent active workers
+      // (cycles Ocean -> Saturnian Ringed -> Emerald Aurora -> Amethyst Ice so siblings never look identical)
+      const activeVisualSlot = new Map();
+      const activeOrder = liveTasks.filter(t => t.group === 'active');
+      const usedArchetypes = new Set();
+      activeOrder.forEach((t, idx) => {
+        let arch = workerArchetypeIndex(t.id);
+        if (usedArchetypes.has(arch) && activeOrder.length <= 4) {
+          const prefOrder = [1, 0, 2, 3]; // prioritize showcasing Saturnian Ringed + Ocean + Emerald + Amethyst
+          arch = prefOrder.find(a => !usedArchetypes.has(a)) ?? (idx % 4);
+        }
+        usedArchetypes.add(arch);
+        activeVisualSlot.set(t.id, arch);
+      });
+
+      // Now assign Y from highest depth down to depth 0
+      const layersTopDown = [...layers].sort((a, b) => b.depth - a.depth);
+      const planetR = expanded ? 22 : 25;
+      const gapAfterShip = expanded ? 128 : 148;
+      const gapBetweenLayers = expanded ? 108 : 126;
+
+      if (layersTopDown.length > 0) {
+        curY += gapAfterShip;
+        layersTopDown.forEach((layer, lIdx) => {
+          const subRows = rowSubBucketsByLayer.get(layer.depth) || [layer.items];
+          subRows.forEach((sub, sIdx) => {
+            if (lIdx > 0 || sIdx > 0) curY += gapBetweenLayers;
+            sub.forEach((t, i) => {
+              const x = computedX.get(t.id) ?? CX;
+              const norm = sub.length > 1 ? ((x - CX) / Math.max(1, W * 0.42)) : 0;
+              const gentleArch = (layer.depth === 0 && sub.length >= 3) ? Math.round(norm * norm * 14) : 0;
+              nodes.set(t.id, {
+                ...t,
+                x,
+                y: curY + gentleArch,
+                r: t.group === 'waiting' ? Math.max(20, planetR - 1) : planetR,
+                dagLayer: layer.depth,
+                visualArchetype: activeVisualSlot.has(t.id) ? activeVisualSlot.get(t.id) : workerArchetypeIndex(t.id),
+              });
+            });
+          });
+        });
+      }
+
+      // 3. Bottom Gargantua Black Hole Singularity (DONE_CLUSTER)
+      const doneCount = doneTasks.length;
+      const bhId = 'DONE_CLUSTER';
+      let bhY = curY;
+      if (doneCount > 0) {
+        bhY = curY + (liveTasks.length > 0 ? (expanded ? 124 : 148) : 200);
+        nodes.set(bhId, {
+          id: bhId,
+          x: CX,
+          y: bhY,
+          r: expanded ? 27 : 32,
+          label: expanded ? `收起已完成 (${doneCount})` : '已完成 · 点此展开',
+          count: doneCount,
+          group: 'done',
+          badge: `${doneCount} DONE`,
+          isCluster: true,
+          isExpandedAnchor: expanded,
+        });
+      }
+
+      // 4. Expanded Captured Dark Obsidian Remnants below the Black Hole
+      const doneRowIds = [];
+      let bottomY = bhY + (doneCount > 0 ? 116 : 96);
+      if (expanded && doneRowChunks.length) {
+        let remY = bhY + 104;
+        for (const chunk of doneRowChunks) {
+          const xs = spreadX(chunk.length, W, 74, 116);
+          const ids = [];
+          chunk.forEach((t, i) => {
+            const norm = chunk.length > 1 ? (i / (chunk.length - 1)) * 2 - 1 : 0;
+            const arcY = Math.round(remY + norm * norm * 9);
+            nodes.set(t.id, { ...t, x: xs[i], y: arcY, r: 15.5, isCapturedRemnant: true });
+            ids.push(t.id);
+          });
+          doneRowIds.push(ids);
+          remY += 78;
+        }
+        bottomY = remY + 22;
+      }
+
+      // 5. Build Orbital Trajectories & Dashed Amber Queue Chains
+      const hasLiveSuccessor = new Set();
+      for (const t of liveTasks) {
+        const livePreds = (t.dependsOn || []).filter(d => liveById.has(d) && d !== t.id);
+        for (const p of livePreds) {
+          hasLiveSuccessor.add(p);
+          edges.push({
+            from: p,
+            to: t.id,
+            weight: 2.15,
+            kind: t.group === 'waiting' ? 'queue' : 'dep',
+          });
+        }
+      }
+
+      if (liveTasks.length === 0) {
+        if (doneCount > 0) {
+          edges.push({ from: bhId, to: 'SHIP', weight: 2.2, kind: 'summit' });
+        }
+      } else {
+        for (const t of liveTasks) {
+          const livePreds = (t.dependsOn || []).filter(d => liveById.has(d) && d !== t.id);
+          // Connect roots of live DAG from Black Hole
+          if (livePreds.length === 0 && doneCount > 0) {
+            edges.push({
+              from: bhId,
+              to: t.id,
+              weight: 2.1,
+              kind: t.group === 'waiting' ? 'queue-root' : 'trunk',
+            });
+          }
+          // Connect leaves of live DAG upward into 装机就绪 (SHIP)
+          if (!hasLiveSuccessor.has(t.id)) {
+            edges.push({
+              from: t.id,
+              to: 'SHIP',
+              weight: 2.05,
+              kind: t.group === 'waiting' ? 'queue-summit' : 'summit',
+            });
+          }
+        }
+      }
+
+      // Tether expanded captured remnants below Black Hole
+      if (expanded && doneCount > 0 && doneRowIds.length) {
+        for (const id of doneRowIds[0]) {
+          edges.push({ from: bhId, to: id, weight: 1.25, kind: 'gravity' });
+        }
+        for (let r = 1; r < doneRowIds.length; r++) {
+          const prevRow = doneRowIds[r - 1];
+          const curRow = doneRowIds[r];
+          curRow.forEach((id, idx) => {
+            const pIdx = Math.min(prevRow.length - 1, Math.round((idx / Math.max(1, curRow.length - 1)) * Math.max(0, prevRow.length - 1)));
+            edges.push({ from: prevRow[pIdx], to: id, weight: 1.0, kind: 'gravity-sub' });
+          });
+        }
+      }
+
+      const H = Math.max(480, bottomY);
+      return { viewBox: `0 0 ${W} ${H}`, width: W, height: H, nodes, edges };
+    }
+
+    function getConnectedSet(focusId, edges) {
+      if (!focusId) return null;
+      const set = new Set([focusId]);
+      const up = [focusId];
+      while (up.length) {
+        const cur = up.shift();
+        for (const e of edges) {
+          if (e.to === cur && !set.has(e.from)) { set.add(e.from); up.push(e.from); }
+        }
+      }
+      const down = [focusId];
+      while (down.length) {
+        const cur = down.shift();
+        for (const e of edges) {
+          if (e.from === cur && !set.has(e.to)) { set.add(e.to); down.push(e.to); }
+        }
+      }
+      return set;
+    }
+
+    // =========================================================================
+    // 2.5 CELESTIAL SVG OVERLAYS + FALLBACK ARTWORK
+    //     - .webgl-hide-fallback hides SVG spheres/rings/blackhole when WebGL is live
+    //     - Interactive hit targets, crisp labels, Black Hole count, and QR INSIDE Ready Planet stay sharp above WebGL!
+    // =========================================================================
+    function buildBlackHoleSvg(n, isDimmed) {
+      const { x, y, r, count, isExpandedAnchor } = n;
+      const rxDisk = (r * 2.58).toFixed(1);
+      const ryDisk = (r * 0.56).toFixed(1);
+      const pillLabel = isExpandedAnchor ? `▴ 收起已完成 (${count})` : '已完成 · 点此展开';
+      const pillHalfW = isExpandedAnchor ? 78 : 74;
+      const pillOffsetY = r + (isExpandedAnchor ? 40 : 48);
+      const countFontSize = isExpandedAnchor ? 16 : 19;
+      const backOuterArc = `M ${-rxDisk} 0 A ${rxDisk} ${ryDisk} 0 0 1 ${rxDisk} 0`;
+      const frontOuterArc = `M ${-rxDisk} 0 A ${rxDisk} ${ryDisk} 0 0 0 ${rxDisk} 0`;
+
+      return `
+        <g
+          class="tree-node bh-node ${isDimmed ? 'is-dimmed' : ''}"
+          data-node-id="DONE_CLUSTER"
+          tabindex="0"
+          role="button"
+          aria-label="${isExpandedAnchor ? `收起已完成 ${count} 项` : `已完成 ${count} 项黑洞，点击展开`}"
+        >
+          <g transform="translate(${x}, ${y})">
+            <!-- Transparent large interactive hit target -->
+            <circle cx="0" cy="0" r="${(r * 1.48).toFixed(1)}" fill="transparent" />
+
+            <!-- SVG Fallback Black Hole (auto-hidden when WebGL Gargantua shader is active) -->
+            <g class="planet-body webgl-hide-fallback" pointer-events="none">
+              <ellipse cx="0" cy="0" rx="${(r * 3.0).toFixed(1)}" ry="${(r * 1.6).toFixed(1)}" transform="rotate(-13)" fill="url(#bh-outer-halo)" class="bh-halo-breathe" />
+              <g transform="rotate(-13)" filter="url(#bh-plasma-glow)">
+                <path d="M ${(-r * 1.46).toFixed(1)} 2 A ${(r * 1.36).toFixed(1)} ${(r * 1.22).toFixed(1)} 0 0 1 ${(r * 1.46).toFixed(1)} 2" fill="none" stroke="url(#bh-lens-top-grad)" stroke-width="${(r * 0.26).toFixed(1)}" stroke-linecap="round" />
+                <path d="${backOuterArc}" fill="none" stroke="url(#bh-diskouter-grad)" stroke-width="${(r * 0.34).toFixed(1)}" stroke-linecap="round" opacity="0.65" />
+              </g>
+              <circle cx="0" cy="0" r="${(r + 2).toFixed(1)}" fill="none" stroke="url(#bh-photon-ring)" stroke-width="3" />
+              <circle cx="0" cy="0" r="${r}" fill="#000000" class="bh-event-horizon" />
+              <g transform="translate(0, ${(r * 0.24).toFixed(1)}) rotate(-13)" class="bh-accretion-disk">
+                <path d="${frontOuterArc}" fill="none" stroke="url(#bh-diskouter-grad)" stroke-width="${(r * 0.36).toFixed(1)}" stroke-linecap="round" />
+              </g>
+            </g>
+
+            <!-- Crisp Luminous Completed Count centered inside Event Horizon Void -->
+            <g class="planet-body">
+              <circle cx="0" cy="0" r="${(r * 0.54).toFixed(1)}" fill="rgba(0, 0, 0, 0.72)" pointer-events="none" />
+              <text
+                x="0"
+                y="${(countFontSize * 0.34).toFixed(1)}"
+                text-anchor="middle"
+                fill="#fffbf0"
+                stroke="rgba(0, 0, 0, 0.94)"
+                stroke-width="3.2"
+                paint-order="stroke"
+                font-size="${countFontSize}"
+                font-weight="700"
+                letter-spacing="0.02em"
+                font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+                filter="url(#bh-text-glow)"
+              >${count}</text>
+            </g>
+
+            <!-- Action Pill cleanly below lower Einstein lensing arch -->
+            <g transform="translate(0, ${pillOffsetY.toFixed(1)})">
+              <rect
+                x="${-pillHalfW}"
+                y="-12.5"
+                width="${pillHalfW * 2}"
+                height="25"
+                rx="12.5"
+                fill="rgba(7, 8, 20, 0.88)"
+                stroke="rgba(251, 146, 60, 0.56)"
+                stroke-width="1.05"
+              />
+              <text x="0" y="4" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="600">${pillLabel}</text>
+            </g>
+          </g>
+        </g>
+      `;
+    }
+
+    function buildMiniQrCoreSvg(size) {
+      // Crisp geometric 28x28 miniature QR code core nestled directly INSIDE the Golden 装机就绪 Planet
+      const half = size / 2;
+      const u = size / 11; // 11x11 crisp module grid
+      const ox = -half;
+      const oy = -half;
+      const rect = (gx, gy, gw, gh, fill = '#090d1a') =>
+        `<rect x="${(ox + gx * u).toFixed(2)}" y="${(oy + gy * u).toFixed(2)}" width="${(gw * u).toFixed(2)}" height="${(gh * u).toFixed(2)}" rx="${(u * 0.14).toFixed(2)}" fill="${fill}" />`;
+
+      // 3 classic QR corner finder patterns + crisp high-contrast data modules
+      const modules = [
+        // Top-left finder
+        rect(0.9, 0.9, 3.0, 3.0), rect(1.5, 1.5, 1.8, 1.8, '#fffbeb'), rect(1.95, 1.95, 0.9, 0.9),
+        // Top-right finder
+        rect(7.1, 0.9, 3.0, 3.0), rect(7.7, 1.5, 1.8, 1.8, '#fffbeb'), rect(8.15, 1.95, 0.9, 0.9),
+        // Bottom-left finder
+        rect(0.9, 7.1, 3.0, 3.0), rect(1.5, 7.7, 1.8, 1.8, '#fffbeb'), rect(1.95, 8.15, 0.9, 0.9),
+        // Crisp center & bottom-right data modules
+        rect(4.7, 1.1, 1.1, 1.1), rect(5.0, 2.8, 1.3, 1.1),
+        rect(1.1, 4.8, 1.2, 1.2), rect(3.0, 4.9, 1.4, 1.1), rect(5.0, 4.9, 1.2, 1.2),
+        rect(6.9, 4.9, 1.1, 1.2), rect(8.7, 4.8, 1.2, 1.2),
+        rect(4.9, 6.9, 1.2, 1.2), rect(6.8, 6.8, 1.3, 1.3), rect(8.7, 6.9, 1.2, 1.1),
+        rect(5.0, 8.7, 1.1, 1.2), rect(7.0, 8.8, 1.3, 1.1), rect(8.7, 8.6, 1.2, 1.3),
+      ].join('');
+
+      return `
+        <g class="ota-planet-qr-core" pointer-events="none">
+          <!-- Warm luminous quiet-zone card embedded right inside the Golden Planet -->
+          <rect
+            x="${(-half - 2.2).toFixed(1)}"
+            y="${(-half - 2.2).toFixed(1)}"
+            width="${(size + 4.4).toFixed(1)}"
+            height="${(size + 4.4).toFixed(1)}"
+            rx="5.5"
+            fill="rgba(255, 251, 235, 0.96)"
+            stroke="rgba(254, 240, 138, 0.95)"
+            stroke-width="1.35"
+            filter="url(#qr-core-shadow)"
+          />
+          ${modules}
+        </g>
+      `;
+    }
+
+    function buildCapstonePlanetSvg(n, isSelected, isDimmed) {
+      const { x, y, r, hasOta } = n;
+      const ready = n.group === 'done' || hasOta;
+      const sid = safeSvgId(n.id);
+      const qrSize = Math.round(r * 0.88);
+      const br = r + 6;
+      const bl = 8;
+
+      // Subtle golden scanner corner brackets around the Golden Planet when OTA QR is fused inside
+      const scanBrackets = hasOta ? `
+        <g class="qr-bracket-pulse" pointer-events="none" stroke="#fef08a" stroke-width="1.65" stroke-linecap="round" fill="none" opacity="0.92">
+          <path d="M ${-br} ${-br + bl} L ${-br} ${-br} L ${-br + bl} ${-br}" />
+          <path d="M ${br - bl} ${-br} L ${br} ${-br} L ${br} ${-br + bl}" />
+          <path d="M ${-br} ${br - bl} L ${-br} ${br} L ${-br + bl} ${br}" />
+          <path d="M ${br - bl} ${br} L ${br} ${br} L ${br} ${br - bl}" />
+        </g>
+      ` : '';
+
+      return `
+        <g
+          class="tree-node planet-node capstone-node ${hasOta ? 'has-ota-qr' : ''} ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
+          data-node-id="${escHtml(n.id)}"
+          tabindex="0"
+          role="button"
+          aria-label="${escHtml(n.label)}${hasOta ? '，点击展开远程装机二维码' : ''}"
+        >
+          <g transform="translate(${x}, ${y})">
+            <!-- Interactive hit target -->
+            <circle cx="0" cy="0" r="${(r + 10).toFixed(1)}" fill="transparent" />
+
+            <!-- Fine Golden Concentric Orbit Rings (kept lightly visible above WebGL corona) -->
+            <g class="capstone-orbit-cw" pointer-events="none">
+              <ellipse cx="0" cy="0" rx="${(r * 1.54).toFixed(1)}" ry="${(r * 0.48).toFixed(1)}" transform="rotate(-16)" fill="none" stroke="rgba(253, 224, 71, ${ready ? '0.46' : '0.32'})" stroke-width="1.05" stroke-dasharray="${ready ? 'none' : '4 5'}" />
+              <circle cx="${(r * 1.46).toFixed(1)}" cy="${(-r * 0.14).toFixed(1)}" r="2.1" fill="#fef08a" />
+            </g>
+
+            <!-- Fallback SVG Golden Sphere (auto-hidden when WebGL active) -->
+            <g class="planet-body webgl-hide-fallback" pointer-events="none">
+              <circle cx="0" cy="0" r="${(r * 2.05).toFixed(1)}" fill="url(#cap-corona)" opacity="0.85" />
+              <clipPath id="clip-p-${sid}"><circle cx="0" cy="0" r="${r}" /></clipPath>
+              <circle cx="0" cy="0" r="${r}" fill="url(#planet-capstone-grad)" filter="url(#glow-gold)" />
+              <g clip-path="url(#clip-p-${sid})">
+                <circle cx="0" cy="0" r="${r}" fill="url(#planet-terminator)" opacity="0.58" />
+              </g>
+              <circle cx="0" cy="0" r="${r}" fill="none" stroke="rgba(255, 251, 235, 0.85)" stroke-width="1.4" />
+            </g>
+
+            <!-- Crisp Foreground Core inside Golden Planet: Miniature QR Emblem (OTA) OR Starlight Emblem (Generic) -->
+            <g class="planet-body">
+              ${scanBrackets}
+              ${hasOta
+                ? buildMiniQrCoreSvg(qrSize)
+                : `<text x="0" y="6" text-anchor="middle" fill="#fffbeb" stroke="rgba(45, 20, 4, 0.78)" stroke-width="2.8" paint-order="stroke" font-size="18" font-weight="700">✦</text>`}
+            </g>
+
+            <!-- Primary Label & Compact OTA/Mission Sub-Label -->
+            <text
+              x="0"
+              y="${(r + 22).toFixed(1)}"
+              text-anchor="middle"
+              fill="#fef3c7"
+              stroke="rgba(2, 4, 12, 0.95)"
+              stroke-width="4.2"
+              paint-order="stroke"
+              font-size="13.5"
+              font-weight="700"
+            >${escHtml(n.label)}</text>
+            ${n.subLabel ? `
+              <g transform="translate(0, ${(r + 38).toFixed(1)})">
+                <rect
+                  x="${Math.max(-116, -Math.min(116, n.subLabel.length * 4.0 + 16)).toFixed(1)}"
+                  y="-9.5"
+                  width="${Math.min(232, Math.max(112, n.subLabel.length * 8.0 + 32)).toFixed(1)}"
+                  height="19"
+                  rx="9.5"
+                  fill="rgba(5, 8, 20, 0.94)"
+                  stroke="${hasOta ? 'rgba(253, 224, 71, 0.54)' : 'rgba(148, 163, 224, 0.34)'}"
+                  stroke-width="0.95"
+                />
+                <text
+                  x="0"
+                  y="3.3"
+                  text-anchor="middle"
+                  fill="${hasOta ? '#fde68a' : '#cbd5e1'}"
+                  font-size="10.2"
+                  font-weight="600"
+                  font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+                >${escHtml(n.subLabel)}</text>
+              </g>
+            ` : ''}
+          </g>
+        </g>
+      `;
+    }
+
+    function buildRemnantMoonSvg(n, isSelected, isDimmed) {
+      const { x, y, r } = n;
+      const idFont = n.id.length >= 6 ? 8.5 : (n.id.length >= 5 ? 9.5 : 10.5);
+
+      return `
+        <g
+          class="tree-node planet-node remnant-node ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
+          data-node-id="${escHtml(n.id)}"
+          tabindex="0"
+          role="button"
+          aria-label="${escHtml(n.id)} ${escHtml(n.label)}"
+        >
+          <g transform="translate(${x}, ${y})">
+            <circle cx="0" cy="0" r="${(r + 5).toFixed(1)}" fill="transparent" />
+            <g class="planet-body webgl-hide-fallback" pointer-events="none">
+              <circle cx="0" cy="0" r="${r}" fill="url(#planet-remnant-grad)" stroke="${isSelected ? '#fde68a' : 'rgba(167, 139, 250, 0.38)'}" stroke-width="${isSelected ? 1.8 : 0.95}" />
+            </g>
+            <g class="planet-body">
+              <text
+                x="0" y="3.6"
+                text-anchor="middle"
+                fill="#e2e8f0"
+                stroke="rgba(2, 4, 10, 0.94)"
+                stroke-width="2.8"
+                paint-order="stroke"
+                font-size="${idFont}"
+                font-weight="700"
+                font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+              >${escHtml(n.id)}</text>
+            </g>
+            <text
+              x="0"
+              y="${(r + 15).toFixed(1)}"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              stroke="rgba(2, 4, 12, 0.94)"
+              stroke-width="3.6"
+              paint-order="stroke"
+              font-size="11"
+              font-weight="500"
+            >${escHtml(n.label)}</text>
+          </g>
+        </g>
+      `;
+    }
+
+    function buildPlanetNodeSvg(n, isSelected, isDimmed) {
+      if (n.isCluster) return buildBlackHoleSvg(n, isDimmed);
+      if (n.id === 'SHIP') return buildCapstonePlanetSvg(n, isSelected, isDimmed);
+      if (n.isCapturedRemnant || n.group === 'done') return buildRemnantMoonSvg(n, isSelected, isDimmed);
+
+      const { x, y, r } = n;
+      const isBlocked = n.group === 'blocked';
+      const isWaiting = n.group === 'waiting' || n.group === 'locked';
+      const archetype = (typeof n.visualArchetype === 'number') ? n.visualArchetype : workerArchetypeIndex(n.id);
+      const hasWideRing = !isBlocked && (isWaiting || archetype === 1 || archetype === 3);
+
+      let fallbackGrad = 'url(#planet-ocean-grad)';
+      let rimColor = '#7dd3fc';
+      let orbitAddonHtml = '';
+      if (isBlocked) {
+        fallbackGrad = 'url(#planet-volcanic-grad)';
+        rimColor = '#fb7185';
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 5).toFixed(1)}" fill="none" stroke="#fb7185" stroke-width="1.8" class="orb-pulse" pointer-events="none" />
+          <g transform="translate(${(r * 0.85).toFixed(1)}, ${(-r * 0.82).toFixed(1)})">
+            <circle cx="0" cy="0" r="7.5" fill="#e11d48" stroke="#050712" stroke-width="1.6" />
+            <text x="0" y="3.8" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">!</text>
+          </g>
+        `;
+      } else if (isWaiting) {
+        fallbackGrad = 'url(#planet-amber-grad)';
+        rimColor = '#fcd34d';
+        orbitAddonHtml = `
+          <g transform="translate(${(r * 0.88).toFixed(1)}, ${(-r * 0.82).toFixed(1)})" pointer-events="none">
+            <rect x="-15" y="-7.5" width="30" height="15" rx="7.5" fill="rgba(28, 16, 4, 0.92)" stroke="#f59e0b" stroke-width="1.05" />
+            <text x="0" y="3.1" text-anchor="middle" fill="#fde68a" font-size="8.6" font-weight="700">排队</text>
+          </g>
+        `;
+      } else if (archetype === 0) {
+        fallbackGrad = 'url(#planet-ocean-grad)';
+        rimColor = '#7dd3fc';
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(56, 189, 248, 0.45)" stroke-width="1.4" class="orb-pulse" pointer-events="none" />
+          <g class="planet-orbit-cw" pointer-events="none">
+            <circle cx="${(r + 10).toFixed(1)}" cy="0" r="2.7" fill="#e0f2fe" />
+          </g>
+        `;
+      } else if (archetype === 1) {
+        fallbackGrad = 'url(#planet-saturn-grad)';
+        rimColor = '#a5b4fc';
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(129, 140, 248, 0.42)" stroke-width="1.35" class="orb-pulse" pointer-events="none" />
+        `;
+      } else if (archetype === 2) {
+        fallbackGrad = 'url(#planet-teal-grad)';
+        rimColor = '#5eead4';
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(45, 212, 191, 0.45)" stroke-width="1.4" class="orb-pulse" pointer-events="none" />
+          <g class="planet-orbit-ccw" pointer-events="none">
+            <circle cx="0" cy="${-(r + 10).toFixed(1)}" r="2.5" fill="#fde68a" />
+          </g>
+        `;
+      } else {
+        fallbackGrad = 'url(#planet-amethyst-grad)';
+        rimColor = '#d8b4fe';
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(192, 132, 252, 0.45)" stroke-width="1.35" class="orb-pulse" pointer-events="none" />
+        `;
+      }
+
+      const idSize = n.id.length > 4 ? 11.5 : 12.5;
+      const labelOffsetY = r + (hasWideRing ? 24 : 21);
+      const labelFill = isWaiting ? '#fde68a' : (isBlocked ? '#fecdd3' : '#f8fafc');
+      const waitHint = (isWaiting && n.dependsOn && n.dependsOn.length)
+        ? `等 ${n.dependsOn.join('+')}`
+        : '';
+
+      return `
+        <g
+          class="tree-node planet-node ${isWaiting ? 'queued-node' : ''} ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
+          data-node-id="${escHtml(n.id)}"
+          data-group="${escHtml(n.group)}"
+          tabindex="0"
+          role="button"
+          aria-label="${escHtml(n.id)} ${escHtml(n.label)}"
+        >
+          <g transform="translate(${x}, ${y})">
+            <!-- Transparent hit target -->
+            <circle cx="0" cy="0" r="${(r + 8).toFixed(1)}" fill="transparent" />
+
+            ${orbitAddonHtml}
+
+            <!-- Fallback SVG Planet Sphere (hidden automatically when WebGL 3D shaders are active) -->
+            <g class="planet-body webgl-hide-fallback" pointer-events="none">
+              <circle cx="0" cy="0" r="${r}" fill="${fallbackGrad}" />
+              <circle cx="0" cy="0" r="${r}" fill="url(#planet-terminator)" opacity="0.78" />
+              <circle cx="0" cy="0" r="${r}" fill="none" stroke="${rimColor}" stroke-width="1.2" opacity="0.75" />
+            </g>
+
+            <!-- Crisp Foreground Worker ID (always sharp above WebGL 3D sphere) -->
+            <g class="planet-body">
+              <circle cx="0" cy="0" r="${(r * 0.60).toFixed(1)}" fill="rgba(2, 5, 16, 0.42)" pointer-events="none" />
+              ${isSelected ? `<circle cx="0" cy="0" r="${(r + 3.5).toFixed(1)}" fill="none" stroke="${rimColor}" stroke-width="1.9" opacity="0.92" pointer-events="none" />` : ''}
+              <text
+                x="0"
+                y="4.4"
+                text-anchor="middle"
+                fill="#ffffff"
+                stroke="rgba(2, 5, 16, 0.95)"
+                stroke-width="3.4"
+                paint-order="stroke"
+                font-size="${idSize}"
+                font-weight="700"
+                font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+              >${escHtml(n.id)}</text>
+            </g>
+
+            <!-- Crisp Chinese Task Label cleanly below planet & rings -->
+            <text
+              x="0"
+              y="${labelOffsetY.toFixed(1)}"
+              text-anchor="middle"
+              fill="${labelFill}"
+              stroke="rgba(2, 4, 12, 0.96)"
+              stroke-width="4.2"
+              paint-order="stroke"
+              font-size="12.5"
+              font-weight="600"
+            >${escHtml(n.label)}</text>
+            ${waitHint ? `
+              <text
+                x="0"
+                y="${(labelOffsetY + 14.5).toFixed(1)}"
+                text-anchor="middle"
+                fill="rgba(252, 211, 77, 0.88)"
+                stroke="rgba(2, 4, 12, 0.95)"
+                stroke-width="3.2"
+                paint-order="stroke"
+                font-size="10"
+                font-weight="600"
+                font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+              >${escHtml(waitHint)}</text>
+            ` : ''}
+          </g>
+        </g>
+      `;
+    }
+
+    function applyCameraTransform() {
+      const camG = document.getElementById('tree-camera');
+      if (camG) {
+        camG.setAttribute('transform', `translate(${camera.tx.toFixed(2)}, ${camera.ty.toFixed(2)}) scale(${camera.scale.toFixed(4)})`);
+      }
+      const btnReset = document.getElementById('btn-reset-camera');
+      if (btnReset) {
+        const moved = Math.abs(camera.tx) > 2 || Math.abs(camera.ty) > 2 || Math.abs(camera.scale - 1) > 0.02;
+        btnReset.classList.toggle('hidden', !moved);
+      }
+    }
+
+    function resetCamera() {
+      camera.tx = 0;
+      camera.ty = 0;
+      camera.scale = 1;
+      applyCameraTransform();
+    }
+
+    function applyTreeFocus() {
+      if (!currentScene) return;
+      const svg = document.getElementById('tech-tree-svg');
+      const curFocus = state.hoverId || state.selectedId;
+      currentFocusSet = (curFocus && currentScene.nodes.has(curFocus))
+        ? getConnectedSet(curFocus, currentScene.edges)
+        : null;
+      svg.querySelectorAll('.tree-node').forEach(el => {
+        const id = el.getAttribute('data-node-id');
+        el.classList.toggle('is-dimmed', Boolean(currentFocusSet && !currentFocusSet.has(id)));
+        el.classList.toggle('is-selected', state.selectedId === id);
+      });
+      svg.querySelectorAll('.tree-edge').forEach(el => {
+        const f = el.getAttribute('data-from');
+        const t = el.getAttribute('data-to');
+        el.classList.toggle('is-dimmed', Boolean(currentFocusSet && !(currentFocusSet.has(f) && currentFocusSet.has(t))));
+      });
+    }
+
+    function renderSvgTree(scene) {
+      currentScene = scene;
+      const svg = document.getElementById('tech-tree-svg');
+      svg.setAttribute('viewBox', scene.viewBox);
+
+      const focusId = state.hoverId || state.selectedId;
+      currentFocusSet = (focusId && scene.nodes.has(focusId)) ? getConnectedSet(focusId, scene.edges) : null;
+
+      // Cutout mask ensures SVG orbital lines cleanly emerge from planet atmosphere without ever cutting across WebGL 3D spheres or Black Hole void!
+      const cutoutCircles = [];
+      for (const n of scene.nodes.values()) {
+        const cutR = n.isCluster ? (n.r * 1.18) : (n.r + 2.5);
+        cutoutCircles.push(`<circle cx="${n.x}" cy="${n.y}" r="${cutR.toFixed(1)}" fill="black" />`);
+      }
+
+      const defs = `
+        <defs>
+          <mask id="edge-cutout-mask" maskUnits="userSpaceOnUse" x="-400" y="-400" width="${scene.width + 800}" height="${scene.height + 800}">
+            <rect x="-400" y="-400" width="${scene.width + 800}" height="${scene.height + 800}" fill="white" />
+            ${cutoutCircles.join('')}
+          </mask>
+          <filter id="bh-plasma-glow" x="-60%" y="-80%" width="220%" height="260%">
+            <feGaussianBlur stdDeviation="4.5" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id="bh-text-glow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="1.8" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id="glow-gold" x="-55%" y="-55%" width="210%" height="210%">
+            <feDropShadow dx="0" dy="0" stdDeviation="5.5" flood-color="#fbbf24" flood-opacity="0.58" />
+          </filter>
+          <filter id="qr-core-shadow" x="-35%" y="-35%" width="170%" height="170%">
+            <feDropShadow dx="0" dy="1" stdDeviation="2.4" flood-color="#02040a" flood-opacity="0.65" />
+          </filter>
+          <radialGradient id="bh-outer-halo" cx="46%" cy="50%" r="54%">
+            <stop offset="0%" stop-color="#fb923c" stop-opacity="0.34" />
+            <stop offset="55%" stop-color="#7e22ce" stop-opacity="0.14" />
+            <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="bh-diskouter-grad" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#9333ea" stop-opacity="0.2" />
+            <stop offset="22%" stop-color="#f97316" stop-opacity="0.95" />
+            <stop offset="46%" stop-color="#fde68a" stop-opacity="1" />
+            <stop offset="100%" stop-color="#7e22ce" stop-opacity="0.15" />
+          </linearGradient>
+          <linearGradient id="bh-lens-top-grad" x1="0%" y1="80%" x2="100%" y2="20%">
+            <stop offset="0%" stop-color="#fb923c" stop-opacity="0.9" />
+            <stop offset="42%" stop-color="#fffbeb" stop-opacity="1" />
+            <stop offset="100%" stop-color="#a855f7" stop-opacity="0.45" />
+          </linearGradient>
+          <linearGradient id="bh-photon-ring" x1="12%" y1="12%" x2="88%" y2="88%">
+            <stop offset="0%" stop-color="#fffbeb" />
+            <stop offset="48%" stop-color="#fb923c" />
+            <stop offset="100%" stop-color="#a855f7" />
+          </linearGradient>
+          <radialGradient id="planet-ocean-grad" cx="30%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#bae6fd" /><stop offset="40%" stop-color="#0284c7" /><stop offset="100%" stop-color="#061634" />
+          </radialGradient>
+          <radialGradient id="planet-saturn-grad" cx="30%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#e0e7ff" /><stop offset="40%" stop-color="#6366f1" /><stop offset="100%" stop-color="#090c26" />
+          </radialGradient>
+          <radialGradient id="planet-teal-grad" cx="30%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#99f6e4" /><stop offset="40%" stop-color="#14b8a6" /><stop offset="100%" stop-color="#041922" />
+          </radialGradient>
+          <radialGradient id="planet-amethyst-grad" cx="30%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#f3e8ff" /><stop offset="40%" stop-color="#9333ea" /><stop offset="100%" stop-color="#12062b" />
+          </radialGradient>
+          <radialGradient id="planet-amber-grad" cx="30%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#fef3c7" /><stop offset="40%" stop-color="#d97706" /><stop offset="100%" stop-color="#240e06" />
+          </radialGradient>
+          <radialGradient id="planet-volcanic-grad" cx="32%" cy="28%" r="72%">
+            <stop offset="0%" stop-color="#475569" /><stop offset="45%" stop-color="#1c1926" /><stop offset="100%" stop-color="#07050a" />
+          </radialGradient>
+          <radialGradient id="planet-capstone-grad" cx="30%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#fffbeb" /><stop offset="35%" stop-color="#fde68a" /><stop offset="70%" stop-color="#d97706" /><stop offset="100%" stop-color="#451a03" />
+          </radialGradient>
+          <radialGradient id="cap-corona" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fde68a" stop-opacity="0.34" /><stop offset="55%" stop-color="#f59e0b" stop-opacity="0.12" /><stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="planet-remnant-grad" cx="32%" cy="26%" r="74%">
+            <stop offset="0%" stop-color="#2e2a44" /><stop offset="50%" stop-color="#111020" /><stop offset="100%" stop-color="#04040a" />
+          </radialGradient>
+          <radialGradient id="planet-terminator" cx="24%" cy="22%" r="82%">
+            <stop offset="0%" stop-color="#000000" stop-opacity="0" /><stop offset="78%" stop-color="#020412" stop-opacity="0.52" /><stop offset="100%" stop-color="#000000" stop-opacity="0.88" />
+          </radialGradient>
+        </defs>
+      `;
+
+      const edgeDefs = [];
+      const edgeMarkup = [];
+      let edgeIdx = 0;
+      for (const e of scene.edges) {
+        const a = scene.nodes.get(e.from);
+        const b = scene.nodes.get(e.to);
+        if (!a || !b) continue;
+        edgeIdx++;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        let d;
+        if (Math.abs(dy) < 18) {
+          const mx = (a.x + b.x) / 2;
+          d = `M ${a.x} ${a.y} Q ${mx} ${a.y - 24}, ${b.x} ${b.y}`;
+        } else if (e.kind === 'gravity') {
+          d = `M ${a.x} ${a.y} C ${a.x + dx * 0.16} ${a.y + dy * 0.56}, ${b.x} ${b.y - dy * 0.34}, ${b.x} ${b.y}`;
+        } else if (e.kind === 'gravity-sub') {
+          d = `M ${a.x} ${a.y} C ${a.x} ${a.y + dy * 0.5}, ${b.x} ${b.y - dy * 0.5}, ${b.x} ${b.y}`;
+        } else {
+          const c1y = a.y + dy * 0.48;
+          const c2y = b.y - dy * 0.44;
+          d = `M ${a.x} ${a.y} C ${a.x} ${c1y}, ${b.x} ${c2y}, ${b.x} ${b.y}`;
+        }
+
+        const makeEdgeGrad = (stops) => {
+          const gid = `eg-${edgeIdx}`;
+          edgeDefs.push(`<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}">${stops}</linearGradient>`);
+          return `url(#${gid})`;
+        };
+
+        const dimmed = currentFocusSet && !(currentFocusSet.has(e.from) && currentFocusSet.has(e.to));
+        let stroke = 'rgba(148, 163, 224, 0.36)';
+        let dash = '';
+        let anim = '';
+        let opacity = 0.78;
+        let showGlowTrack = false;
+
+        if (e.kind === 'gravity') {
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#fb923c" stop-opacity="0.62" /><stop offset="55%" stop-color="#a855f7" stop-opacity="0.36" /><stop offset="100%" stop-color="#6366f1" stop-opacity="0.24" />');
+          dash = '3 5';
+          opacity = 0.62;
+        } else if (e.kind === 'gravity-sub') {
+          stroke = 'rgba(167, 139, 250, 0.28)';
+          dash = '2 5';
+          opacity = 0.46;
+        } else if (b.group === 'blocked' || a.group === 'blocked') {
+          stroke = '#fb7185';
+          dash = '7 5';
+          anim = 'edge-flow';
+          opacity = 0.94;
+          showGlowTrack = true;
+        } else if (e.kind === 'queue' || e.kind === 'queue-summit' || e.kind === 'queue-root') {
+          // Dashed golden-amber queue trajectory (predecessor -> queued -> 装机就绪)
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#f59e0b" stop-opacity="0.92" /><stop offset="50%" stop-color="#fcd34d" stop-opacity="0.96" /><stop offset="100%" stop-color="#fef08a" stop-opacity="0.95" />');
+          dash = '6 6';
+          anim = 'edge-queue-flow';
+          opacity = 0.92;
+          showGlowTrack = true;
+        } else if (e.kind === 'trunk' || b.group === 'active') {
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#fb923c" stop-opacity="0.88" /><stop offset="55%" stop-color="#818cf8" stop-opacity="0.82" /><stop offset="100%" stop-color="#38bdf8" stop-opacity="0.96" />');
+          dash = '8 7';
+          anim = 'edge-flow';
+          opacity = 0.9;
+          showGlowTrack = true;
+        } else if (e.kind === 'summit' || b.id === 'SHIP') {
+          stroke = makeEdgeGrad('<stop offset="0%" stop-color="#38bdf8" stop-opacity="0.86" /><stop offset="52%" stop-color="#c4b5fd" stop-opacity="0.80" /><stop offset="100%" stop-color="#fde68a" stop-opacity="0.96" />');
+          dash = '5 6';
+          anim = b.group === 'done' ? 'edge-flow' : '';
+          opacity = b.group === 'done' ? 0.92 : 0.78;
+          showGlowTrack = true;
+        }
+
+        if (showGlowTrack && skyState.showNebula) {
+          edgeMarkup.push(`
+            <path
+              d="${d}"
+              fill="none"
+              stroke="${stroke}"
+              stroke-width="${((e.weight || 2.0) * 2.5).toFixed(1)}"
+              stroke-linecap="round"
+              opacity="${(opacity * 0.18).toFixed(3)}"
+              data-from="${escHtml(e.from)}"
+              data-to="${escHtml(e.to)}"
+              data-kind="${escHtml(e.kind || '')}"
+              class="tree-edge ${dimmed ? 'is-dimmed' : ''}"
+            />
+          `);
+        }
+
+        edgeMarkup.push(`
+          <path
+            d="${d}"
+            fill="none"
+            stroke="${stroke}"
+            stroke-width="${e.weight || 1.9}"
+            ${dash ? `stroke-dasharray="${dash}"` : ''}
+            stroke-linecap="round"
+            opacity="${opacity}"
+            data-from="${escHtml(e.from)}"
+            data-to="${escHtml(e.to)}"
+            data-kind="${escHtml(e.kind || '')}"
+            class="tree-edge ${anim} ${dimmed ? 'is-dimmed' : ''}"
+          />
+        `);
+      }
+
+      const nodeMarkup = [];
+      for (const n of scene.nodes.values()) {
+        const isSelected = state.selectedId === n.id;
+        const isDimmed = currentFocusSet && !currentFocusSet.has(n.id);
+        nodeMarkup.push(buildPlanetNodeSvg(n, isSelected, isDimmed));
+      }
+
+      const finalDefs = defs.replace('</defs>', `${edgeDefs.join('')}</defs>`);
+      svg.innerHTML = `${finalDefs}<g id="tree-camera"><g id="edge-layer" mask="url(#edge-cutout-mask)">${edgeMarkup.join('')}</g><g id="node-layer">${nodeMarkup.join('')}</g></g>`;
+      applyCameraTransform();
+
+      svg.querySelectorAll('.tree-node').forEach(el => {
+        const nid = el.getAttribute('data-node-id');
+        const activate = (ev) => {
+          if (camera.dragMoved) return;
+          ev.stopPropagation();
+          if (nid === 'DONE_CLUSTER') {
+            state.doneExpanded = !state.doneExpanded;
+            state.hoverId = null;
+            render();
+          } else if (nid === 'SHIP' && hasActiveOta()) {
+            openOtaModal();
+          } else {
+            openNodeModal(nid);
+          }
+        };
+        el.addEventListener('click', activate);
+        el.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') activate(ev);
+        });
+        el.addEventListener('mouseenter', () => {
+          if (state.hoverId !== nid) {
+            state.hoverId = nid;
+            applyTreeFocus();
+          }
+        });
+        el.addEventListener('mouseleave', () => {
+          if (state.hoverId !== null) {
+            state.hoverId = null;
+            applyTreeFocus();
+          }
+        });
+      });
+    }
+
+    // Sync SVG nodes -> WebGL CSS-pixel quads every frame (tracks pan, zoom, resize seamlessly)
+    function computeWebGLActors(canvas) {
+      if (state.view !== 'tree' || !currentScene) return { bhActor: null, planetActors: [] };
+      const svg = document.getElementById('tech-tree-svg');
+      const camG = document.getElementById('tree-camera');
+      if (!svg || !camG) return { bhActor: null, planetActors: [] };
+      const ctm = camG.getScreenCTM();
+      if (!ctm) return { bhActor: null, planetActors: [] };
+
+      const canvasRect = canvas.getBoundingClientRect();
+      const pt = svg.createSVGPoint();
+      const mapQuad = (x, y, halfSizeSvg) => {
+        pt.x = x; pt.y = y;
+        const center = pt.matrixTransform(ctm);
+        pt.x = x + halfSizeSvg; pt.y = y;
+        const edge = pt.matrixTransform(ctm);
+        const cx = center.x - canvasRect.left;
+        const cy = center.y - canvasRect.top;
+        const halfPx = Math.hypot(edge.x - center.x, edge.y - center.y);
+        return { cx, cy, halfPx };
+      };
+
+      let bhActor = null;
+      const planetActors = [];
+      for (const n of currentScene.nodes.values()) {
+        const isHovered = state.hoverId === n.id;
+        const isSelected = state.selectedId === n.id;
+        const isDimmed = Boolean(currentFocusSet && !currentFocusSet.has(n.id));
+        const hoverScale = isSelected ? 1.10 : (isHovered ? 1.07 : 1.0);
+        if (n.isCluster) {
+          const q = mapQuad(n.x, n.y, n.r * 3.05 * hoverScale);
+          bhActor = { ...q, dimmed: isDimmed };
+        } else {
+          const q = mapQuad(n.x, n.y, n.r * 2.1 * hoverScale);
+          planetActors.push({
+            ...q,
+            type: nodePlanetShaderType(n),
+            seed: workerSeed(n.id),
+            selected: isSelected || isHovered,
+            dimmed: isDimmed,
+          });
+        }
+      }
+      return { bhActor, planetActors };
+    }
+
+    function renderSkyFrame(nowMs) {
+      const canvas = document.getElementById('sky-canvas');
+      if (!canvas) return;
+      resizeSkyCanvas();
+      if (skyState.usingWebGL && skyState.webgl && !skyState.webgl.contextLost) {
+        const tSec = (nowMs - skyState.startMs) * 0.001;
+        const { bhActor, planetActors } = computeWebGLActors(canvas);
+        skyState.webgl.renderFrame(skyState.width, skyState.height, tSec, skyState.showNebula, bhActor, planetActors);
+        window.__COSMOS_WEBGL__ = {
+          active: true,
+          frameCount: skyState.webgl.frameCount,
+          hasBlackHole: Boolean(bhActor),
+          planetCount: planetActors.length,
+        };
+      } else {
+        drawFallback2D(nowMs);
+        window.__COSMOS_WEBGL__ = { active: false, frameCount: 0, hasBlackHole: false, planetCount: 0 };
+      }
+    }
+
+    function skyTick(nowMs) {
+      if (!document.hidden && nowMs - skyState.lastFrameAt >= 16) {
+        skyState.lastFrameAt = nowMs;
+        renderSkyFrame(nowMs);
+      }
+      requestAnimationFrame(skyTick);
+    }
+
+    // =========================================================================
+    // 3. FLOATING CENTERED NODE DETAIL MODAL
+    // =========================================================================
+    function getRelationsForNode(id, dir) {
+      const prereqs = new Set();
+      const unlocks = new Set();
+      const n = dir.get(id);
+      if (n && Array.isArray(n.dependsOn)) {
+        for (const d of n.dependsOn) {
+          if (dir.has(d)) prereqs.add(d);
+        }
+      }
+      for (const other of dir.values()) {
+        if (!other.virtual && Array.isArray(other.dependsOn) && other.dependsOn.includes(id)) {
+          unlocks.add(other.id);
+        }
+      }
+      if (n && !n.virtual && n.group !== 'done' && unlocks.size === 0) {
+        unlocks.add('SHIP');
+      }
+      if (id === 'SHIP') {
+        for (const t of (BOARD_DATA.tasks || [])) {
+          if (t.group !== 'done') prereqs.add(t.id);
+        }
+      }
+      return { prereqs: Array.from(prereqs), unlocks: Array.from(unlocks) };
+    }
+
+    function populateNodeModal(id) {
+      const dir = buildFullNodeDirectory();
+      const n = dir.get(id);
+      if (!n) return false;
+
+      document.getElementById('modal-id').textContent = `${n.id} · ${n.label}`;
+      const stEl = document.getElementById('modal-status');
+      const stCls = n.group === 'blocked' ? 'status-blocked'
+        : n.group === 'active' ? 'status-active'
+        : n.group === 'waiting' ? 'status-waiting'
+        : n.group === 'locked' ? 'status-locked'
+        : 'status-done';
+      stEl.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${stCls}`;
+      stEl.textContent = n.badge || n.group.toUpperCase();
+
+      document.getElementById('modal-project').textContent = n.project || 'Worker';
+      document.getElementById('modal-time').textContent = n.time ? `更新 ${n.time}` : '';
+      document.getElementById('modal-title').textContent = n.zhTitle || n.task;
+      document.getElementById('modal-summary').textContent = n.desc || n.task;
+      document.getElementById('modal-model').textContent = shortModel(n.model);
+      document.getElementById('modal-target').textContent = n.target || '-';
+      document.getElementById('modal-notes').innerHTML = n.notes
+        ? linkifyNotes(n.notes)
+        : '<span class="text-slate-400">暂无额外日志</span>';
+
+      const { prereqs, unlocks } = getRelationsForNode(id, dir);
+      const relParts = [];
+      if (prereqs.length) {
+        const chips = prereqs.map(pid => {
+          const p = dir.get(pid);
+          return `<button type="button" data-jump="${escHtml(pid)}" class="px-2 py-0.5 rounded-md font-mono badge-chip hover:border-sky-400/60 cursor-pointer text-slate-100 transition-colors">${escHtml(pid)} ${escHtml(p ? p.label : '')}</button>`;
+        }).join(' ');
+        relParts.push(`<div class="flex flex-wrap items-center gap-1.5"><span class="text-slate-400">前置:</span> ${chips}</div>`);
+      }
+      if (unlocks.length) {
+        const chips = unlocks.map(uid => {
+          const u = dir.get(uid);
+          return `<button type="button" data-jump="${escHtml(uid)}" class="px-2 py-0.5 rounded-md font-mono badge-chip hover:border-sky-400/60 cursor-pointer text-slate-100 transition-colors">${escHtml(uid)} ${escHtml(u ? u.label : '')}</button>`;
+        }).join(' ');
+        relParts.push(`<div class="flex flex-wrap items-center gap-1.5"><span class="text-slate-400">解锁:</span> ${chips}</div>`);
+      }
+
+      const relEl = document.getElementById('modal-relations');
+      if (relParts.length) {
+        relEl.innerHTML = relParts.join('');
+        relEl.classList.remove('hidden');
+        relEl.classList.add('flex');
+        relEl.querySelectorAll('button[data-jump]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-jump');
+            if (targetId === 'SHIP' && hasActiveOta()) {
+              closeNodeModal();
+              openOtaModal();
+            } else {
+              openNodeModal(targetId);
+            }
+          });
+        });
+      } else {
+        relEl.innerHTML = '';
+        relEl.classList.add('hidden');
+        relEl.classList.remove('flex');
+      }
+      return true;
+    }
+
+    function openNodeModal(id) {
+      if (!populateNodeModal(id)) return;
+      state.selectedId = id;
+      const modal = document.getElementById('node-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      applyTreeFocus();
+    }
+
+    function closeNodeModal() {
+      const modal = document.getElementById('node-modal');
+      if (modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      state.selectedId = null;
+      applyTreeFocus();
+    }
+
+    // =========================================================================
+    // 4. LIST VIEW
+    // =========================================================================
+    function renderListView() {
+      const q = state.query.trim().toLowerCase();
+      const tasks = BOARD_DATA.tasks || [];
+      const filtered = tasks.filter(t => {
+        if (!q) return true;
+        return `${t.id} ${t.task} ${t.model} ${t.target} ${t.notes} ${t.project}`.toLowerCase().includes(q);
+      });
+
+      const groups = [
+        { key: 'blocked', title: '阻塞 / 需介入', color: 'text-rose-300' },
+        { key: 'active',  title: '进行中（轨道行星）', color: 'text-sky-300' },
+        { key: 'waiting', title: '排队等待（琥珀原行星）', color: 'text-amber-300' },
+        { key: 'done',    title: '已完成（黑洞归档）', color: 'text-amber-200' },
+      ];
+
+      const parts = [];
+      for (const g of groups) {
+        const items = filtered.filter(t => t.group === g.key);
+        if (!items.length) continue;
+        const hideBody = g.key === 'done' && state.listDoneCollapsed && !q;
+        parts.push(`
+          <div class="space-y-2 ${g.key === 'done' ? 'pt-3 border-t border-indigo-300/15' : ''}">
+            <div class="text-xs font-semibold uppercase tracking-wider ${g.color}">${g.title} (${items.length})</div>
+            ${hideBody ? '' : `<div class="space-y-2">${items.map(t => {
+              const stCls = t.group === 'blocked' ? 'status-blocked' : t.group === 'active' ? 'status-active' : t.group === 'waiting' ? 'status-waiting' : 'status-done';
+              const accCls = t.group === 'blocked' ? 'accent-blocked' : t.group === 'active' ? 'accent-active' : t.group === 'waiting' ? 'accent-waiting' : 'accent-done';
+              const depTag = (t.dependsOn && t.dependsOn.length)
+                ? `<span class="px-2 py-0.5 rounded font-mono text-[11px] border border-amber-400/40 bg-amber-500/10 text-amber-200">等待 ${escHtml(t.dependsOn.join(' + '))}</span>`
+                : '';
+              return `
+                <article data-open-modal="${escHtml(t.id)}" class="glass-card ${accCls} rounded-xl p-3 space-y-1.5 cursor-pointer hover:border-sky-400/45 transition-colors ${t.group === 'done' ? 'opacity-85' : ''}">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded font-mono text-xs font-semibold badge-chip text-slate-100">${escHtml(t.id)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-xs font-medium border ${stCls}">${escHtml(t.badge)}</span>
+                      <span class="px-2 py-0.5 rounded text-xs badge-chip text-slate-300">${escHtml(shortModel(t.model))}</span>
+                      ${depTag}
+                    </div>
+                    ${t.time ? `<span class="text-xs font-mono tabular-nums text-slate-400">${escHtml(t.time)}</span>` : ''}
+                  </div>
+                  <div class="text-sm font-medium ${t.group === 'done' ? 'text-slate-300' : 'text-slate-100'}">${escHtml(t.task)}</div>
+                  ${t.notes ? `<div class="pt-1 border-t border-indigo-300/10 text-xs text-slate-300 break-words">${linkifyNotes(t.notes)}</div>` : ''}
+                </article>
+              `;
+            }).join('')}</div>`}
+          </div>
+        `);
+      }
+
+      const container = document.getElementById('list-container');
+      container.innerHTML = parts.join('') || '<div class="glass-card rounded-xl p-6 text-center text-xs text-slate-400">没有匹配的任务。</div>';
+      container.querySelectorAll('[data-open-modal]').forEach(card => {
+        card.addEventListener('click', (ev) => {
+          if (ev.target.closest('a')) return;
+          openNodeModal(card.getAttribute('data-open-modal'));
+        });
+      });
+
+      const doneCount = filtered.filter(t => t.group === 'done').length;
+      document.getElementById('toggle-done-pill').textContent = state.listDoneCollapsed
+        ? `展开已完成 (${doneCount})`
+        : `收起已完成 (${doneCount})`;
+    }
+
+    // =========================================================================
+    // 5. INTEGRATED READY-PLANET REMOTE INSTALL QR MODAL + LIVE COUNTDOWN
+    // =========================================================================
+    function formatExpiryDetails(isoStr) {
+      if (!isoStr) return null;
+      const ms = Date.parse(isoStr);
+      if (Number.isNaN(ms)) return { utc: isoStr, bj: isoStr, expired: false, countdown: '' };
+      const d = new Date(ms);
+      const fmt = (tz) => new Intl.DateTimeFormat('sv-SE', {
+        timeZone: tz,
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false,
+      }).format(d);
+      const diffSec = Math.floor((ms - Date.now()) / 1000);
+      let countdown = '';
+      if (diffSec <= 0) {
+        countdown = '已过期';
+      } else {
+        const hrs = Math.floor(diffSec / 3600);
+        const mins = Math.floor((diffSec % 3600) / 60);
+        const secs = diffSec % 60;
+        countdown = `剩余 ${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+      }
+      return {
+        utc: `${fmt('UTC')} UTC`,
+        bj: `${fmt('Asia/Shanghai')} 北京时间`,
+        expired: diffSec <= 0,
+        countdown,
+      };
+    }
+
+    function refreshOtaExpiryDisplay() {
+      const ota = BOARD_DATA && BOARD_DATA.ota;
+      if (!ota) return;
+      const badge = document.getElementById('ota-verified-badge');
+      const expiryInfo = formatExpiryDetails(ota.expiresAt);
+      const expiryBox = document.getElementById('ota-expiry-box');
+
+      if (expiryInfo && expiryInfo.expired) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border status-waiting';
+        badge.textContent = '⚠ 链接已过期';
+      } else if (ota.verified !== false) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border status-verified';
+        badge.textContent = '✓ 200 已验证';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border status-active';
+        badge.textContent = 'OTA Ready';
+      }
+
+      if (expiryInfo) {
+        const cdCls = expiryInfo.expired ? 'text-rose-300' : 'text-emerald-300';
+        expiryBox.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span><span class="text-slate-400">有效期至：</span><span class="font-mono text-slate-100">${escHtml(expiryInfo.bj)}</span></span>
+            <span class="font-mono font-semibold ${cdCls}">${escHtml(expiryInfo.countdown)}</span>
+          </div>
+          <div class="text-[11px] text-slate-400 font-mono">UTC: ${escHtml(expiryInfo.utc)}</div>
+        `;
+        expiryBox.classList.remove('hidden');
+      } else {
+        expiryBox.classList.add('hidden');
+      }
+    }
+
+    function populateOtaModal() {
+      const ota = BOARD_DATA && BOARD_DATA.ota;
+      if (!ota) return false;
+
+      document.getElementById('ota-modal-title').textContent = ota.title || 'Remote Install Build';
+      const metaParts = [
+        ota.version ? `v${ota.version}${ota.build ? ` (${ota.build})` : ''}` : (ota.build ? `build ${ota.build}` : ''),
+        ota.commit ? `commit ${ota.commit}` : '',
+        ota.sizeMb || '',
+        ota.sha256Prefix ? `sha256:${ota.sha256Prefix}` : '',
+      ].filter(Boolean);
+      document.getElementById('ota-modal-meta').textContent = metaParts.join(' · ') || 'Signed Device Build';
+
+      const sizeChip = document.getElementById('ota-size-chip');
+      if (ota.sizeMb) {
+        sizeChip.textContent = ota.sizeMb;
+        sizeChip.classList.remove('hidden');
+      } else {
+        sizeChip.classList.add('hidden');
+      }
+
+      const notesEl = document.getElementById('ota-modal-notes');
+      if (ota.notes) {
+        notesEl.textContent = ota.notes;
+        notesEl.classList.remove('hidden');
+      } else {
+        notesEl.classList.add('hidden');
+      }
+
+      const qrFrame = document.getElementById('ota-qr-frame');
+      const qrImg = document.getElementById('ota-qr-img');
+      if (ota.qrDataUri) {
+        const applyQrSizing = () => {
+          if (qrImg.naturalWidth > 0 && qrImg.naturalWidth <= qrImg.naturalHeight * 1.45) {
+            qrFrame.className = 'rounded-xl border border-amber-300/45 bg-white p-3.5 flex items-center justify-center shadow-[0_0_28px_rgba(251,191,36,0.18)]';
+            qrImg.className = 'block w-48 h-48 mx-auto rounded';
+            qrImg.style.imageRendering = 'pixelated';
+          } else {
+            qrFrame.className = 'rounded-xl border border-amber-300/35 bg-slate-950/95 p-1.5 flex items-center justify-center shadow-[0_0_28px_rgba(251,191,36,0.16)]';
+            qrImg.className = 'block w-full h-auto rounded-lg';
+            qrImg.style.imageRendering = 'auto';
+          }
+        };
+        qrImg.onload = applyQrSizing;
+        if (qrImg.getAttribute('src') !== ota.qrDataUri) {
+          qrImg.src = ota.qrDataUri;
+        } else if (qrImg.complete) {
+          applyQrSizing();
+        }
+        qrFrame.classList.remove('hidden');
+        qrFrame.classList.add('flex');
+      } else {
+        qrImg.removeAttribute('src');
+        qrFrame.classList.add('hidden');
+        qrFrame.classList.remove('flex');
+      }
+
+      const tasks = BOARD_DATA.tasks || [];
+      const nDone = tasks.filter(t => t.group === 'done').length;
+      const nActive = tasks.filter(t => t.group === 'active').length;
+      const nWaiting = tasks.filter(t => t.group === 'waiting').length;
+      document.getElementById('ota-mission-strip').innerHTML = `
+        <span class="text-slate-300">星域进度：<strong class="font-mono text-amber-200">${nDone}/${tasks.length}</strong> 已完成</span>
+        <span class="font-mono text-[11px] text-slate-400">${nActive} 进行中 · ${nWaiting} 排队中</span>
+      `;
+
+      refreshOtaExpiryDisplay();
+
+      const safariLink = document.getElementById('ota-safari-link');
+      const copyBtn = document.getElementById('ota-copy-url');
+      if (ota.pageUrl) {
+        safariLink.href = ota.pageUrl;
+        safariLink.classList.remove('hidden');
+        copyBtn.classList.remove('hidden');
+      } else {
+        safariLink.href = '#';
+        safariLink.classList.add('hidden');
+        copyBtn.classList.add('hidden');
+      }
+      return true;
+    }
+
+    function openOtaModal() {
+      if (!populateOtaModal()) return;
+      state.selectedId = 'SHIP';
+      const modal = document.getElementById('ota-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      applyTreeFocus();
+      if (otaCountdownTimer) clearInterval(otaCountdownTimer);
+      otaCountdownTimer = setInterval(refreshOtaExpiryDisplay, 1000);
+    }
+
+    function closeOtaModal() {
+      const modal = document.getElementById('ota-modal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (otaCountdownTimer) {
+        clearInterval(otaCountdownTimer);
+        otaCountdownTimer = null;
+      }
+      if (state.selectedId === 'SHIP') {
+        state.selectedId = null;
+        applyTreeFocus();
+      }
+    }
+
+    // =========================================================================
+    // 6. MAIN RENDER & ZERO-RELOAD LIVE SSE ENGINE
+    // =========================================================================
+    function updateSkyStatusPill() {
+      const dot = document.getElementById('sky-status-dot');
+      const txt = document.getElementById('sky-status-text');
+      const engineLabel = skyState.usingWebGL ? 'WebGL' : 'Canvas2D';
+      if (window.__COSMOS_LIVE_MODE__) {
+        if (state.sseStatus === 'connected') {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 dot-pulse';
+          txt.textContent = `SSE 实时零刷新 · ${engineLabel}`;
+        } else {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 dot-pulse';
+          txt.textContent = `SSE 重连中 · ${engineLabel}`;
+        }
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-400 dot-pulse';
+        txt.textContent = `深空宇宙 · ${engineLabel} 星域`;
+      }
+    }
+
+    function render() {
+      const tasks = BOARD_DATA.tasks || [];
+      const total = tasks.length;
+      const nBlocked = tasks.filter(t => t.group === 'blocked').length;
+      const nActive  = tasks.filter(t => t.group === 'active').length;
+      const nWaiting = tasks.filter(t => t.group === 'waiting').length;
+      const nDone    = tasks.filter(t => t.group === 'done').length;
+      const pct = total ? Math.round((nDone / total) * 100) : 0;
+
+      if (BOARD_DATA.title) {
+        document.getElementById('board-title').textContent = BOARD_DATA.title;
+        document.title = BOARD_DATA.title;
+      }
+
+      document.getElementById('updated-at').textContent = (BOARD_DATA.updatedAt || BOARD_DATA.updated_at || '--').slice(11, 16);
+      document.getElementById('completion-text').textContent = `${nDone}/${total} · ${pct}%`;
+      document.getElementById('legend-blocked').classList.toggle('hidden', nBlocked === 0);
+
+      const livePill = document.getElementById('live-pill');
+      if (nBlocked > 0) {
+        livePill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap status-blocked';
+        livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-400 dot-pulse"></span><span>${nBlocked} 阻塞</span>`;
+      } else if (nActive > 0) {
+        livePill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap status-active';
+        const qSuffix = nWaiting > 0 ? ` · ${nWaiting} 排队` : '';
+        livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-400 dot-pulse"></span><span>LIVE · ${nActive} 运转中${qSuffix}</span>`;
+      } else if (nWaiting > 0) {
+        livePill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap status-waiting';
+        livePill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>${nWaiting} 排队等待</span>`;
+      } else {
+        livePill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap status-done';
+        livePill.innerHTML = `<span>✦ 全部点亮</span>`;
+      }
+
+      const btnTree = document.getElementById('btn-view-tree');
+      const btnList = document.getElementById('btn-view-list');
+      btnTree.className = `px-2.5 py-0.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${state.view === 'tree' ? 'bg-sky-400 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'}`;
+      btnList.className = `px-2.5 py-0.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${state.view === 'list' ? 'bg-sky-400 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'}`;
+
+      const btnToggleDone = document.getElementById('btn-toggle-done-tree');
+      btnToggleDone.classList.toggle('hidden', nDone === 0);
+      btnToggleDone.textContent = state.doneExpanded ? `▴ 收起已完成 (${nDone})` : `▾ 展开已完成 (${nDone})`;
+
+      const btnSkyLines = document.getElementById('btn-sky-lines');
+      btnSkyLines.className = `glass-pill rounded-full px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+        skyState.showNebula ? 'text-indigo-200 border-indigo-400/50' : 'text-slate-400 hover:text-slate-200'
+      }`;
+
+      updateSkyStatusPill();
+
+      const viewTree = document.getElementById('view-tree');
+      const viewList = document.getElementById('view-list');
+      if (state.view === 'tree') {
+        viewTree.classList.remove('hidden');
+        viewTree.classList.add('flex');
+        viewList.classList.add('hidden');
+        viewList.classList.remove('flex');
+        const dir = buildFullNodeDirectory();
+        const scene = buildTreeScene(dir);
+        renderSvgTree(scene);
+      } else {
+        viewTree.classList.add('hidden');
+        viewTree.classList.remove('flex');
+        viewList.classList.remove('hidden');
+        viewList.classList.add('flex');
+        renderListView();
+      }
+
+      // Soft-refresh any open modal without closing it or disrupting user interaction
+      if (!document.getElementById('node-modal').classList.contains('hidden') && state.selectedId) {
+        populateNodeModal(state.selectedId);
+      }
+      if (!document.getElementById('ota-modal').classList.contains('hidden') && hasActiveOta()) {
+        populateOtaModal();
+      }
+    }
+
+    function initLiveSse() {
+      if (!window.__COSMOS_LIVE_MODE__ || typeof EventSource === 'undefined') return;
+      let lastHash = BOARD_DATA.hash || '';
+      let es = null;
+      let reconnectTimer = null;
+
+      const applyIncoming = (raw) => {
+        try {
+          const next = JSON.parse(raw);
+          if (!next || typeof next !== 'object') return;
+          if (next.hash && next.hash === lastHash) return;
+          lastHash = next.hash || '';
+          BOARD_DATA = next;
+          // In-place hot update: NEVER reloads page, NEVER resets WebGL clock, camera, or open modals!
+          render();
+          renderSkyFrame(performance.now());
+        } catch (_) {}
+      };
+
+      const connect = () => {
+        if (es) { try { es.close(); } catch (_) {} }
+        state.sseStatus = 'connecting';
+        updateSkyStatusPill();
+        es = new EventSource('/events');
+        es.onopen = () => {
+          state.sseStatus = 'connected';
+          updateSkyStatusPill();
+        };
+        es.addEventListener('state', (ev) => {
+          state.sseStatus = 'connected';
+          updateSkyStatusPill();
+          applyIncoming(ev.data);
+        });
+        es.onmessage = (ev) => applyIncoming(ev.data);
+        es.onerror = () => {
+          state.sseStatus = 'reconnecting';
+          updateSkyStatusPill();
+          if (es.readyState === EventSource.CLOSED) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(connect, 2000);
+          }
+        };
+      };
+      connect();
+    }
+
+    // =========================================================================
+    // 7. EVENT WIRING (PAN/ZOOM + MODALS + WEBGL BOOT)
+    // =========================================================================
+    document.getElementById('btn-view-tree').addEventListener('click', () => { state.view = 'tree'; render(); });
+    document.getElementById('btn-view-list').addEventListener('click', () => { state.view = 'list'; render(); });
+    document.getElementById('btn-reset-camera').addEventListener('click', resetCamera);
+    document.getElementById('btn-toggle-done-tree').addEventListener('click', () => {
+      state.doneExpanded = !state.doneExpanded;
+      state.hoverId = null;
+      render();
+    });
+    document.getElementById('btn-sky-lines').addEventListener('click', () => {
+      skyState.showNebula = !skyState.showNebula;
+      render();
+      renderSkyFrame(performance.now());
+    });
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.query = e.target.value;
+      renderListView();
+    });
+    document.getElementById('toggle-done-pill').addEventListener('click', () => {
+      state.listDoneCollapsed = !state.listDoneCollapsed;
+      renderListView();
+    });
+
+    // Smooth Pan & Zoom on SVG (preserved across SSE updates!)
+    const svgEl = document.getElementById('tech-tree-svg');
+    svgEl.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      const factor = ev.deltaY < 0 ? 1.1 : 0.91;
+      const nextScale = Math.max(0.55, Math.min(2.6, camera.scale * factor));
+      const ctm = svgEl.getScreenCTM();
+      if (ctm) {
+        const pt = svgEl.createSVGPoint();
+        pt.x = ev.clientX;
+        pt.y = ev.clientY;
+        const svgPt = pt.matrixTransform(ctm.inverse());
+        const ratio = nextScale / camera.scale;
+        camera.tx = svgPt.x - (svgPt.x - camera.tx) * ratio;
+        camera.ty = svgPt.y - (svgPt.y - camera.ty) * ratio;
+      }
+      camera.scale = nextScale;
+      applyCameraTransform();
+    }, { passive: false });
+
+    svgEl.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || ev.target.closest('.tree-node')) return;
+      camera.dragging = true;
+      camera.dragMoved = false;
+      camera.startX = ev.clientX;
+      camera.startY = ev.clientY;
+      camera.origTx = camera.tx;
+      camera.origTy = camera.ty;
+      svgEl.classList.add('is-panning');
+      try { svgEl.setPointerCapture(ev.pointerId); } catch (_) {}
+    });
+
+    svgEl.addEventListener('pointermove', (ev) => {
+      if (!camera.dragging) return;
+      const dxPx = ev.clientX - camera.startX;
+      const dyPx = ev.clientY - camera.startY;
+      if (Math.hypot(dxPx, dyPx) > 4) camera.dragMoved = true;
+      const ctm = svgEl.getScreenCTM();
+      const scaleX = ctm ? ctm.a : 1;
+      const scaleY = ctm ? ctm.d : 1;
+      camera.tx = camera.origTx + dxPx / (scaleX || 1);
+      camera.ty = camera.origTy + dyPx / (scaleY || 1);
+      applyCameraTransform();
+    });
+
+    const endPan = () => {
+      if (!camera.dragging) return;
+      camera.dragging = false;
+      svgEl.classList.remove('is-panning');
+      setTimeout(() => { camera.dragMoved = false; }, 0);
+    };
+    svgEl.addEventListener('pointerup', endPan);
+    svgEl.addEventListener('pointercancel', endPan);
+    svgEl.addEventListener('dblclick', (ev) => {
+      if (!ev.target.closest('.tree-node')) resetCamera();
+    });
+
+    // Modal dismiss via ×, backdrop click, or Escape
+    document.getElementById('modal-close').addEventListener('click', closeNodeModal);
+    document.getElementById('node-modal').addEventListener('click', (ev) => {
+      if (ev.target.id === 'node-modal') closeNodeModal();
+    });
+    document.getElementById('ota-modal-close').addEventListener('click', closeOtaModal);
+    document.getElementById('ota-modal').addEventListener('click', (ev) => {
+      if (ev.target.id === 'ota-modal') closeOtaModal();
+    });
+    document.getElementById('ota-copy-url').addEventListener('click', async () => {
+      const url = (BOARD_DATA.ota && BOARD_DATA.ota.pageUrl) || '';
+      if (!url) return;
+      const btn = document.getElementById('ota-copy-url');
+      try {
+        await navigator.clipboard.writeText(url);
+        btn.textContent = '✓ 已复制';
+      } catch (_) {
+        window.prompt('复制安装链接：', url);
+      }
+      setTimeout(() => { btn.textContent = '复制安装链接'; }, 1600);
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        closeNodeModal();
+        closeOtaModal();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      resizeSkyCanvas();
+      renderSkyFrame(performance.now());
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) renderSkyFrame(performance.now());
+    });
+
+    // Boot WebGL (with clean automatic Canvas2D + SVG fallback)
+    const skyCanvas = document.getElementById('sky-canvas');
+    const glDriver = initCosmosWebGL(skyCanvas);
+    if (glDriver) {
+      skyState.webgl = glDriver;
+      skyState.usingWebGL = true;
+      document.body.classList.add('has-webgl-cosmos');
+      skyCanvas.addEventListener('webglcontextlost', (ev) => {
+        ev.preventDefault();
+        glDriver.contextLost = true;
+        skyState.usingWebGL = false;
+        document.body.classList.remove('has-webgl-cosmos');
+        updateSkyStatusPill();
+      });
+    } else {
+      skyState.usingWebGL = false;
+      document.body.classList.remove('has-webgl-cosmos');
+    }
+
+    render();
+    renderSkyFrame(performance.now());
+    initLiveSse();
+    requestAnimationFrame(skyTick);
+  </script>
+</body>
+</html>

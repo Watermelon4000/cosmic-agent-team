@@ -1,0 +1,760 @@
+#!/usr/bin/env python3
+"""Self-healing, zero-wakeup CLI worker orchestrator with atomic BOARD.md updates."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+DEFAULT_BOARD_HEADER = [
+    "# Chief-of-Staff Live Task Board (`BOARD.md`)",
+    "",
+    "Updated automatically by worker scripts.",
+    "",
+    "| ID | Task | Model | Worktree / Target | Status | Output / Notes |",
+    "| :--- | :--- | :--- | :--- | :--- | :--- |",
+]
+
+QUOTA_LIMIT_RE = re.compile(r"(usage limit|rate limit|quota exceeded|429)", re.IGNORECASE)
+
+
+class _SignalInterrupt(BaseException):
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+def _kill_process_group(proc: subprocess.Popen[str]) -> None:
+    """Terminate an entire child process group cleanly (SIGTERM -> wait 3s -> SIGKILL -> wait 2s)."""
+    pgid = proc.pid
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except OSError:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+    if proc.poll() is None:
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
+
+    # If leader exited quickly, give grandchildren a brief grace window before escalating.
+    deadline = time.monotonic() + 0.3
+    while True:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return
+        except OSError:
+            break
+        if proc.poll() is not None and time.monotonic() >= deadline:
+            break
+        if proc.poll() is None:
+            break
+        time.sleep(0.05)
+
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except OSError:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+    if proc.poll() is None:
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _drain_pipes(proc: subprocess.Popen[str], exc: subprocess.TimeoutExpired | None = None) -> tuple[str, str]:
+    """Drain remaining stdout/stderr after process group termination."""
+    try:
+        rem_out, rem_err = proc.communicate(timeout=2)
+        return (rem_out or ""), (rem_err or "")
+    except Exception:
+        out = ""
+        err = ""
+        if exc is not None:
+            if isinstance(exc.stdout, bytes):
+                out = exc.stdout.decode("utf-8", errors="replace")
+            elif isinstance(exc.stdout, str):
+                out = exc.stdout
+            if isinstance(exc.stderr, bytes):
+                err = exc.stderr.decode("utf-8", errors="replace")
+            elif isinstance(exc.stderr, str):
+                err = exc.stderr
+        return out, err
+
+
+def run_process_group(cmd: list[str], cwd: pathlib.Path | str, timeout: int | float) -> tuple[int, str, str, bool]:
+    """Run cmd in a dedicated process group and reap all descendants on timeout or signal."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+
+    is_main = threading.current_thread() is threading.main_thread()
+    prev_handlers: dict[int, object] = {}
+
+    def forward_signal(signum: int, _frame) -> None:
+        try:
+            os.killpg(proc.pid, signum)
+        except OSError:
+            pass
+        raise _SignalInterrupt(signum)
+
+    if is_main:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            prev_handlers[sig] = signal.signal(sig, forward_signal)
+
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+        rc = (128 + (-proc.returncode)) if proc.returncode < 0 else proc.returncode
+        return rc, (stdout or ""), (stderr or ""), False
+    except subprocess.TimeoutExpired as exc:
+        _kill_process_group(proc)
+        stdout, stderr = _drain_pipes(proc, exc)
+        return 124, stdout, stderr, True
+    except _SignalInterrupt as exc:
+        _kill_process_group(proc)
+        _drain_pipes(proc)
+        raise SystemExit(128 + exc.signum)
+    except BaseException:
+        _kill_process_group(proc)
+        _drain_pipes(proc)
+        raise
+    finally:
+        for sig, handler in prev_handlers.items():
+            signal.signal(sig, handler)
+
+
+def find_renderer(board_path: pathlib.Path, explicit_renderer: str = "") -> pathlib.Path | None:
+    if explicit_renderer:
+        cand = pathlib.Path(explicit_renderer).expanduser().resolve()
+        if cand.is_file():
+            return cand
+    env_renderer = os.environ.get("COSMIC_BOARD_RENDERER", "").strip()
+    if env_renderer:
+        cand = pathlib.Path(env_renderer).expanduser().resolve()
+        if cand.is_file():
+            return cand
+
+    here = pathlib.Path(__file__).resolve().parent
+    candidates = [
+        board_path.parent / "render_board.py",
+        here / "render_board.py",
+    ]
+    for parent in here.parents:
+        candidates.append(parent / "board" / "scripts" / "render_board.py")
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def update_board(
+    board_path: pathlib.Path,
+    job_id: str,
+    status: str,
+    note: str,
+    task_desc: str = "",
+    model: str = "",
+    target: str = "",
+    html_path: str = "",
+    repos: list[str] | None = None,
+    renderer_path: str = "",
+) -> None:
+    board_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = board_path.with_suffix(board_path.suffix + ".lock")
+    now = datetime.datetime.now().strftime("%H:%M")
+    safe_note = note.replace("\n", " ").replace("|", "/")[:220]
+    with open(lock_path, "w", encoding="utf-8") as lockf:
+        fcntl.flock(lockf, fcntl.LOCK_EX)
+        try:
+            text = board_path.read_text(encoding="utf-8") if board_path.exists() else ""
+            lines = text.splitlines() if text.strip() else list(DEFAULT_BOARD_HEADER)
+            if not any(ln.startswith("| ID |") for ln in lines):
+                lines = list(DEFAULT_BOARD_HEADER) + lines
+            found = False
+            out = []
+            for line in lines:
+                if line.startswith(f"| {job_id} |"):
+                    parts = [p.strip() for p in line.split("|")]
+                    if len(parts) >= 7:
+                        parts[5] = f"{status} ({now})"
+                        parts[6] = safe_note
+                        line = "| " + " | ".join(parts[1:-1]) + " |"
+                        found = True
+                out.append(line)
+            if not found:
+                safe_task = (task_desc or job_id).replace("\n", " ").replace("|", "/")
+                safe_model = (model or "-").replace("\n", " ").replace("|", "/")
+                safe_target = (target or "-").replace("\n", " ").replace("|", "/")
+                out.append(
+                    f"| {job_id} | {safe_task} | {safe_model} | {safe_target} | {status} ({now}) | {safe_note} |"
+                )
+            board_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
+
+    renderer = find_renderer(board_path, renderer_path)
+    if renderer:
+        cmd = [sys.executable, str(renderer), "--board", str(board_path)]
+        if html_path:
+            cmd.extend(["--html", html_path])
+        for repo_spec in repos or []:
+            cmd.extend(["--repo", repo_spec])
+        try:
+            subprocess.run(cmd, timeout=10, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+
+def run_agy(
+    cwd: pathlib.Path,
+    model: str,
+    effort: str,
+    prompt: str,
+    out_json: pathlib.Path,
+    err_log: pathlib.Path,
+    timeout: int,
+    add_dirs: list[str],
+    resume_id: str = "",
+) -> tuple[int, str, str, str]:
+    cmd = [
+        "agy",
+        "--mode",
+        "auto",
+        "--dangerously-skip-permissions",
+        "--model",
+        model,
+        "--output-format",
+        "json",
+        "--print-timeout",
+        f"{timeout}s",
+    ]
+    if effort:
+        cmd.extend(["--effort", effort])
+    for d in add_dirs:
+        cmd.extend(["--add-dir", d])
+    if resume_id:
+        cmd.extend(["-r", resume_id])
+    cmd.extend(["-p", prompt])
+
+    rc, stdout, stderr, timed_out = run_process_group(cmd, cwd, timeout + 45)
+    out_json.write_text(stdout, encoding="utf-8")
+    if timed_out:
+        err_log.write_text(f"hard_timeout\n{stderr}" if stderr else "hard_timeout\n", encoding="utf-8")
+    else:
+        err_log.write_text(stderr, encoding="utf-8")
+
+    conv_id = resume_id
+    finished_reason = ""
+    response = ""
+    try:
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        conv_id = data.get("conversation_id") or conv_id
+        finished_reason = data.get("finished_reason") or ""
+        response = data.get("response") or ""
+        if data.get("status") == "ERROR" and rc == 0:
+            rc = 3 if finished_reason == "print_timeout" else 1
+    except Exception:
+        pass
+    return rc, conv_id, finished_reason, response
+
+
+def run_codex_worker(
+    cwd: pathlib.Path,
+    model: str,
+    effort: str,
+    prompt: str,
+    out_md: pathlib.Path,
+    log_file: pathlib.Path,
+    timeout: int,
+    resume_id: str = "",
+) -> tuple[int, str, str, str]:
+    if resume_id:
+        cmd = [
+            "codex",
+            "exec",
+            "--sandbox",
+            "workspace-write",
+            "resume",
+            "--disable",
+            "apps",
+            "--disable",
+            "plugins",
+            "--disable",
+            "hooks",
+            "-c",
+            'sandbox_mode="workspace-write"',
+            "-c",
+            'approval_policy="never"',
+            "-c",
+            f'model="{model}"',
+            "-c",
+            f'model_reasoning_effort="{effort or "high"}"',
+            "-o",
+            str(out_md),
+            resume_id,
+            prompt,
+        ]
+    else:
+        cmd = [
+            "codex",
+            "exec",
+            "--sandbox",
+            "workspace-write",
+            "--disable",
+            "apps",
+            "--disable",
+            "plugins",
+            "--disable",
+            "hooks",
+            "-C",
+            str(cwd),
+            "-c",
+            'approval_policy="never"',
+            "-c",
+            f'model="{model}"',
+            "-c",
+            f'model_reasoning_effort="{effort or "high"}"',
+            "-o",
+            str(out_md),
+            prompt,
+        ]
+
+    rc, stdout, stderr, _timed_out = run_process_group(cmd, cwd, timeout)
+    combined = f"{stdout}\n{stderr}"
+    log_file.write_text(combined, encoding="utf-8")
+
+    sess_id = resume_id
+    m = re.search(r"session id:\s*([0-9a-fA-F-]+)", combined, re.IGNORECASE)
+    if m:
+        sess_id = m.group(1)
+    response = out_md.read_text(encoding="utf-8") if out_md.exists() else ""
+    reason = "print_timeout" if rc == 124 else ""
+    return rc, sess_id, reason, response
+
+
+def run_opencode_worker(
+    cwd: pathlib.Path,
+    model: str,
+    prompt: str,
+    out_md: pathlib.Path,
+    log_file: pathlib.Path,
+    timeout: int,
+    resume_id: str = "",
+) -> tuple[int, str, str, str]:
+    cmd = ["opencode", "run", "--auto", "-m", model]
+    if resume_id:
+        cmd.extend(["-s", resume_id])
+    cmd.extend(["--", prompt])
+    rc, stdout, stderr, timed_out = run_process_group(cmd, cwd, timeout)
+    out_md.write_text(stdout, encoding="utf-8")
+    prefix = "TIMEOUT\n" if timed_out else ""
+    log_file.write_text(f"{prefix}{stdout}\n{stderr}", encoding="utf-8")
+    reason = "print_timeout" if rc == 124 else ""
+    return rc, resume_id, reason, out_md.read_text(encoding="utf-8") if out_md.exists() else ""
+
+
+def run_claude_worker(
+    cwd: pathlib.Path,
+    model: str,
+    prompt: str,
+    out_json: pathlib.Path,
+    err_log: pathlib.Path,
+    timeout: int,
+    add_dirs: list[str],
+    resume_id: str = "",
+) -> tuple[int, str, str, str]:
+    cmd = [
+        "claude",
+        "-p",
+        prompt,
+        "--output-format",
+        "json",
+        "--dangerously-skip-permissions",
+    ]
+    if model:
+        cmd.extend(["--model", model])
+    for d in add_dirs:
+        cmd.extend(["--add-dir", d])
+    if resume_id:
+        cmd.extend(["--resume", resume_id])
+
+    rc, stdout, stderr, timed_out = run_process_group(cmd, cwd, timeout)
+    out_json.write_text(stdout, encoding="utf-8")
+    err_log.write_text(f"hard_timeout\n{stderr}" if timed_out else stderr, encoding="utf-8")
+
+    sess_id = resume_id
+    response = ""
+    try:
+        data = json.loads(stdout)
+        if isinstance(data, dict):
+            sess_id = data.get("session_id") or sess_id
+            response = data.get("result") or ""
+    except Exception:
+        pass
+    reason = "print_timeout" if timed_out else ""
+    return rc, sess_id, reason, response
+
+
+def run_worker_with_timeout_resume(args, prompt: str, tag: str, session_id: str) -> tuple[int, str, str]:
+    out_dir = pathlib.Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cwd = pathlib.Path(args.cwd)
+    board = pathlib.Path(args.board)
+    curr_prompt = prompt
+    curr_sid = session_id
+
+    for attempt in range(args.max_timeout_resumes + 1):
+        suffix = f"{tag}_t{attempt}"
+        if args.engine == "agy":
+            rc, curr_sid, reason, resp = run_agy(
+                cwd=cwd,
+                model=args.model,
+                effort=args.effort or "",
+                prompt=curr_prompt,
+                out_json=out_dir / f"{args.job_id}_{suffix}.json",
+                err_log=out_dir / f"{args.job_id}_{suffix}.err.log",
+                timeout=args.timeout,
+                add_dirs=args.add_dir,
+                resume_id=curr_sid,
+            )
+        elif args.engine == "codex":
+            rc, curr_sid, reason, resp = run_codex_worker(
+                cwd=cwd,
+                model=args.model,
+                effort=args.effort or "high",
+                prompt=curr_prompt,
+                out_md=out_dir / f"{args.job_id}_{suffix}.md",
+                log_file=out_dir / f"{args.job_id}_{suffix}.log",
+                timeout=args.timeout,
+                resume_id=curr_sid,
+            )
+        elif args.engine == "claude":
+            rc, curr_sid, reason, resp = run_claude_worker(
+                cwd=cwd,
+                model=args.model,
+                prompt=curr_prompt,
+                out_json=out_dir / f"{args.job_id}_{suffix}.json",
+                err_log=out_dir / f"{args.job_id}_{suffix}.err.log",
+                timeout=args.timeout,
+                add_dirs=args.add_dir,
+                resume_id=curr_sid,
+            )
+        else:
+            rc, curr_sid, reason, resp = run_opencode_worker(
+                cwd=cwd,
+                model=args.model,
+                prompt=curr_prompt,
+                out_md=out_dir / f"{args.job_id}_{suffix}.md",
+                log_file=out_dir / f"{args.job_id}_{suffix}.log",
+                timeout=args.timeout,
+                resume_id=curr_sid,
+            )
+
+        if rc == 0:
+            return 0, curr_sid, resp
+        is_timeout = rc in (3, 124) or reason == "print_timeout"
+        if is_timeout and curr_sid and attempt < args.max_timeout_resumes:
+            update_board(
+                board,
+                args.job_id,
+                f"TIMEOUT_RESUME({attempt + 1}/{args.max_timeout_resumes})",
+                f"Auto-resuming {curr_sid[:8]} after timeout in {tag}",
+                html_path=args.html,
+                repos=args.repo,
+                renderer_path=args.renderer,
+            )
+            curr_prompt = (
+                "Your previous turn timed out while working. Continue right where you left off "
+                "using your warm context, finish all remaining edits cleanly, and return a concise summary."
+            )
+            continue
+        return rc, curr_sid, resp
+    return 1, curr_sid, ""
+
+
+def run_shell(cmd: str, cwd: pathlib.Path, log_file: pathlib.Path, timeout: int = 600) -> tuple[int, str]:
+    rc, stdout, stderr, timed_out = run_process_group(["bash", "-lc", cmd], cwd, timeout)
+    prefix = "TIMEOUT\n" if timed_out else ""
+    out = f"{prefix}{stdout}\n{stderr}"
+    log_file.write_text(out, encoding="utf-8")
+    return rc, out
+
+
+def parse_review_verdict(content: str) -> str:
+    m = re.search(r"VERDICT:\s*(PASS WITH NITS|PASS|BLOCKED)", content, re.IGNORECASE)
+    if m:
+        return m.group(1).upper()
+    return "BLOCKED" if ("## P0" in content or "## P1" in content) else "PASS WITH NITS"
+
+
+def run_codex_review(
+    cwd: pathlib.Path,
+    out_md: pathlib.Path,
+    log_file: pathlib.Path,
+    model: str = "gpt-5.4",
+) -> tuple[str, str]:
+    if out_md.exists():
+        out_md.unlink()
+    prompt = (
+        "You are an independent read-only reviewer auditing `git diff HEAD` (or uncommitted + branch diff vs origin/main) "
+        f"in {cwd}. Inspect all changed files and surrounding code. Report ONLY verified real bugs, regressions, "
+        "concurrency bugs, or missing requirements grouped as P0 (blocker), P1 (should fix), P2 (nit) with exact file:line. "
+        "End your report with a standalone final line: VERDICT: PASS, VERDICT: PASS WITH NITS, or VERDICT: BLOCKED."
+    )
+    cmd = [
+        "codex",
+        "exec",
+        "--sandbox",
+        "read-only",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "hooks",
+        "--ephemeral",
+        "-C",
+        str(cwd),
+        "-c",
+        f'model="{model}"',
+        "-c",
+        'model_reasoning_effort="high"',
+        "-o",
+        str(out_md),
+        prompt,
+    ]
+    rc, stdout, stderr, timed_out = run_process_group(cmd, cwd, 420)
+    if timed_out:
+        log_file.write_text(f"TIMEOUT\n{stdout}\n{stderr}", encoding="utf-8")
+        return "ERROR", "Codex review timed out"
+    log_file.write_text(f"{stdout}\n{stderr}", encoding="utf-8")
+
+    log_text = log_file.read_text(encoding="utf-8") if log_file.exists() else ""
+    content = out_md.read_text(encoding="utf-8") if out_md.exists() else ""
+    if rc != 0 and not content.strip():
+        if QUOTA_LIMIT_RE.search(log_text):
+            return "SKIPPED", "Reviewer hit usage limit; skipping review"
+        return "ERROR", f"Codex review failed (rc={rc})"
+    return parse_review_verdict(content), content
+
+
+def run_deepseek_review(
+    cwd: pathlib.Path,
+    out_md: pathlib.Path,
+    log_file: pathlib.Path,
+    model: str = "opencode/deepseek-reasoner",
+) -> tuple[str, str]:
+    """Read-only diff review via OpenCode; skips cleanly on quota limit."""
+    if out_md.exists():
+        out_md.unlink()
+    prompt = (
+        "You are an independent strictly READ-ONLY code reviewer auditing `git diff HEAD` (and uncommitted changes) "
+        f"in {cwd}. Do NOT edit any files. Inspect changed files and surrounding code carefully. "
+        "Report ONLY verified real bugs, crashes, concurrency races, or missing requirements grouped as "
+        "P0 (blocker), P1 (should fix), P2 (nit) with exact file:line. "
+        "End your report with a standalone final line: VERDICT: PASS, VERDICT: PASS WITH NITS, or VERDICT: BLOCKED."
+    )
+    cmd = ["opencode", "run", "-m", model, "--", prompt]
+    rc, stdout, stderr, timed_out = run_process_group(cmd, cwd, 420)
+    if timed_out:
+        log_file.write_text(f"TIMEOUT\n{stdout}\n{stderr}", encoding="utf-8")
+        return "ERROR", "OpenCode review timed out"
+    log_file.write_text(f"{stdout}\n{stderr}", encoding="utf-8")
+    if stdout.strip():
+        out_md.write_text(stdout, encoding="utf-8")
+
+    log_text = log_file.read_text(encoding="utf-8") if log_file.exists() else ""
+    content = out_md.read_text(encoding="utf-8") if out_md.exists() else ""
+    if rc != 0 and not content.strip():
+        if QUOTA_LIMIT_RE.search(log_text):
+            return "SKIPPED", "Reviewer hit usage limit; skipping review"
+        return "ERROR", f"OpenCode review failed (rc={rc})"
+    if QUOTA_LIMIT_RE.search(content) and "VERDICT:" not in content.upper():
+        return "SKIPPED", "Reviewer hit usage limit; skipping review"
+    return parse_review_verdict(content), content
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="Self-healing, zero-wakeup CLI worker orchestrator with BOARD.md + board.html updates."
+    )
+    ap.add_argument("--job-id", required=True, help="Worker ID shown in BOARD.md (e.g. W1)")
+    ap.add_argument("--task-desc", default="", help="Human-readable task summary for BOARD.md")
+    ap.add_argument("--board", required=True, help="Path to BOARD.md")
+    ap.add_argument("--html", default="", help="Optional path to board.html passed to render_board.py")
+    ap.add_argument("--renderer", default="", help="Optional explicit path to render_board.py")
+    ap.add_argument("--repo", action="append", default=[], help="Optional label=path repo spec passed to render_board.py")
+    ap.add_argument("--cwd", required=True, help="Working directory (worktree or repo) for the worker")
+    ap.add_argument(
+        "--engine",
+        choices=["agy", "codex", "opencode", "claude"],
+        default="codex",
+        help="CLI worker engine (default: codex)",
+    )
+    ap.add_argument("--model", required=True, help="Model ID for the chosen CLI engine (e.g. gpt-5.4, claude-sonnet-4-6)")
+    ap.add_argument("--effort", default="", help="Optional reasoning effort flag")
+    ap.add_argument("--brief", required=True, help="Path to markdown brief file")
+    ap.add_argument("--out-dir", required=True, help="Directory for worker logs and JSON outputs")
+    ap.add_argument("--resume-id", default="", help="Optional existing conversation/session ID to resume")
+    ap.add_argument("--add-dir", action="append", default=[], help="Extra --add-dir passed to agy/claude")
+    ap.add_argument("--timeout", type=int, default=420, help="Per-turn timeout in seconds (default: 420)")
+    ap.add_argument("--max-timeout-resumes", type=int, default=2, help="Auto-resume attempts on timeout (default: 2)")
+    ap.add_argument("--verify-cmd", default="", help="Shell verification command run after worker finishes")
+    ap.add_argument("--max-verify-fixes", type=int, default=2, help="Auto-fix rounds on verify failure (default: 2)")
+    ap.add_argument("--review-codex", action="store_true", help="Enable optional Codex read-only diff review")
+    ap.add_argument("--review-deepseek", action="store_true", help="Enable optional OpenCode read-only diff review")
+    ap.add_argument("--review-model", default="", help="Model override for optional diff reviewer")
+    ap.add_argument("--max-review-fixes", type=int, default=2, help="Auto-fix rounds on review BLOCKED (default: 2)")
+    ap.add_argument("--post-cmd", default="", help="Shell command executed after verification (e.g. commit/merge/preview)")
+    args = ap.parse_args()
+
+    board = pathlib.Path(args.board)
+    cwd = pathlib.Path(args.cwd)
+    out_dir = pathlib.Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    prompt = pathlib.Path(args.brief).read_text(encoding="utf-8")
+
+    def board_sync(status: str, note: str, init_meta: bool = False) -> None:
+        update_board(
+            board,
+            args.job_id,
+            status,
+            note,
+            task_desc=(args.task_desc or args.job_id) if init_meta else "",
+            model=args.model if init_meta else "",
+            target=cwd.name if init_meta else "",
+            html_path=args.html,
+            repos=args.repo,
+            renderer_path=args.renderer,
+        )
+
+    board_sync("RUNNING", "Started detached self-healing worker", init_meta=True)
+
+    rc, sid, _ = run_worker_with_timeout_resume(args, prompt, "main", args.resume_id)
+    if rc != 0:
+        board_sync(f"BLOCKED_NEEDS_HUMAN(rc={rc})", f"Worker failed (sid={sid[:8]})")
+        return rc
+
+    def verify_loop(round_prefix: str) -> bool:
+        nonlocal sid
+        if not args.verify_cmd:
+            return True
+        for v_attempt in range(args.max_verify_fixes + 1):
+            board_sync("VERIFYING", f"Running verify ({round_prefix}#{v_attempt})")
+            vrc, vout = run_shell(args.verify_cmd, cwd, out_dir / f"{args.job_id}_{round_prefix}_verify_{v_attempt}.log")
+            if vrc == 0:
+                return True
+            if v_attempt >= args.max_verify_fixes:
+                board_sync(
+                    "BLOCKED_NEEDS_HUMAN",
+                    f"Verify failed after {args.max_verify_fixes} auto-fixes ({round_prefix})",
+                )
+                return False
+            err_lines = [ln for ln in vout.splitlines() if re.search(r"error:|BUILD FAILED|FAILED|fatal:", ln, re.I)]
+            snippet = "\n".join((err_lines or vout.splitlines())[-60:])
+            board_sync(
+                f"FIXING_BUILD({v_attempt + 1}/{args.max_verify_fixes})",
+                f"Auto-feeding verify errors to {sid[:8]}",
+            )
+            fix_prompt = (
+                "The verification command failed with these errors. Fix ONLY these errors minimally in your Owned Paths "
+                "(do not commit or push) and return a concise summary:\n\n" + snippet
+            )
+            frc, sid, _ = run_worker_with_timeout_resume(args, fix_prompt, f"{round_prefix}_bfix{v_attempt}", sid)
+            if frc != 0:
+                board_sync("BLOCKED_NEEDS_HUMAN", f"Auto-fix worker failed (rc={frc})")
+                return False
+        return False
+
+    if not verify_loop("r0"):
+        return 1
+
+    review_mode = "deepseek" if args.review_deepseek else ("codex" if args.review_codex else "")
+    if review_mode:
+        reviewer_label = "OpenCode" if review_mode == "deepseek" else "Codex"
+        for r_round in range(args.max_review_fixes + 1):
+            board_sync(f"REVIEWING({r_round + 1})", f"Running {reviewer_label} independent diff review")
+            out_md = out_dir / f"{args.job_id}_review_{r_round}.md"
+            log_md = out_dir / f"{args.job_id}_review_{r_round}.log"
+            if review_mode == "deepseek":
+                verdict, rev_text = run_deepseek_review(
+                    cwd,
+                    out_md,
+                    log_md,
+                    model=args.review_model or "opencode/deepseek-reasoner",
+                )
+            else:
+                verdict, rev_text = run_codex_review(
+                    cwd,
+                    out_md,
+                    log_md,
+                    model=args.review_model or "gpt-5.4",
+                )
+            if verdict in ("PASS", "PASS WITH NITS", "SKIPPED"):
+                break
+            if r_round >= args.max_review_fixes:
+                board_sync(
+                    "BLOCKED_NEEDS_HUMAN",
+                    f"{reviewer_label} review still {verdict} after {args.max_review_fixes} auto-fix rounds (see {out_md.name})",
+                )
+                return 2
+            board_sync(
+                f"FIXING_REVIEW({r_round + 1}/{args.max_review_fixes})",
+                f"Auto-feeding {reviewer_label} P0/P1 findings to {sid[:8]}",
+            )
+            fix_prompt = (
+                f"Independent {reviewer_label} read-only review returned BLOCKED with the findings below. "
+                "Verify every cited file:line, apply minimal clean fixes for all valid P0 and P1 findings "
+                "(ignore P2 nits unless trivial, do not commit or push), and return a brief summary:\n\n"
+                + rev_text
+            )
+            frc, sid, _ = run_worker_with_timeout_resume(args, fix_prompt, f"rfix{r_round}", sid)
+            if frc != 0:
+                board_sync("BLOCKED_NEEDS_HUMAN", f"Review fix worker failed (rc={frc})")
+                return 2
+            if not verify_loop(f"r{r_round + 1}"):
+                return 2
+
+    if args.post_cmd:
+        board_sync("FINALIZING", "Running post-cmd (commit/merge/preview)")
+        prc, pout = run_shell(args.post_cmd, cwd, out_dir / f"{args.job_id}_post.log")
+        if prc != 0:
+            board_sync("BLOCKED_NEEDS_HUMAN", f"post-cmd failed rc={prc} (see {args.job_id}_post.log)")
+            return prc
+        last_line = next((ln.strip() for ln in reversed(pout.splitlines()) if ln.strip()), "Completed")
+        board_sync("DONE", f"{last_line} (sid={sid[:8]})")
+    else:
+        board_sync("DONE", f"Verified clean (sid={sid[:8]})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

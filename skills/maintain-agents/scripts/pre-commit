@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Pre-commit guardrail for centralized agent config repos (e.g. ~/my-agents / $AGENTS_REPO):
+# 1. Block forbidden files (.env*, *.p8, *.pem, *.key, .DS_Store, build caches)
+# 2. Scan staged additions for leaked credentials/tokens
+# 3. Enforce root AGENTS.md line-count (<= 40) and single-line length (<= 110 chars)
+# 4. Verify zero drift with workspaces via sync-links.sh --check (when present)
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+ERRORS=0
+
+# 1. Forbidden filenames
+while IFS= read -r f; do
+  [[ -z "$f" ]] && continue
+  case "$f" in
+    *.p8|*.pem|*.key|*.p12|*.mobileprovision|*id_rsa*|*.DS_Store|*__pycache__/*|*.wrangler/*|.env|.env.*|*/.env|*/.env.*)
+      echo "BLOCKED: forbidden filename staged: $f" >&2
+      ERRORS=$((ERRORS + 1))
+      ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACM)
+
+# 2. Secret scan on staged additions (skip hook scripts themselves)
+SECRET_REGEX='(BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,}|s[k][-][A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|(API_KEY|SECRET_KEY|PASSWORD|ACCESS_TOKEN|PRIVATE_KEY)[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9_/-]{16,})'
+SECRET_HITS="$(git diff --cached -U0 -- . ':!scripts/hooks/pre-commit' ':!skills/maintain-agents/scripts/pre-commit' | grep -E '^\+[^+]' | grep -En "$SECRET_REGEX" || true)"
+if [[ -n "$SECRET_HITS" ]]; then
+  echo "BLOCKED: possible credential/secret detected in staged diff:" >&2
+  echo "$SECRET_HITS" >&2
+  ERRORS=$((ERRORS + 1))
+fi
+
+# 3. Root AGENTS.md budget lint (line count <= 40, non-table line <= 110 chars)
+python3 - "$REPO_ROOT" <<'EOF' || ERRORS=$((ERRORS + 1))
+import glob, os, sys
+
+repo = sys.argv[1]
+targets = [os.path.join(repo, "global/AGENTS.md")] + sorted(glob.glob(os.path.join(repo, "domains/*/AGENTS.md")))
+failed = False
+for fp in targets:
+    if not os.path.isfile(fp):
+        continue
+    rel = os.path.relpath(fp, repo)
+    with open(fp, "r", encoding="utf-8") as fh:
+        lines = [l.rstrip("\n") for l in fh]
+    if len(lines) > 40:
+        print(f"LINT FAIL: {rel} has {len(lines)} lines (max 40)", file=sys.stderr)
+        failed = True
+    for idx, line in enumerate(lines, 1):
+        if line.startswith("|"):
+            continue
+        if len(line) > 110:
+            print(f"LINT FAIL: {rel}:{idx} is {len(line)} chars (max 110): {line[:60]}...", file=sys.stderr)
+            failed = True
+sys.exit(1 if failed else 0)
+EOF
+
+# 4. Workspace sync verification (if sync-links.sh is configured)
+SYNC_SCRIPT="${AGENTS_SYNC_SCRIPT:-$REPO_ROOT/scripts/sync-links.sh}"
+if [[ -x "$SYNC_SCRIPT" ]]; then
+  if ! "$SYNC_SCRIPT" --check >/dev/null; then
+    echo "BLOCKED: workspace drift detected. Run $SYNC_SCRIPT first, then re-commit." >&2
+    ERRORS=$((ERRORS + 1))
+  fi
+fi
+
+if (( ERRORS > 0 )); then
+  echo "pre-commit failed with $ERRORS error(s)." >&2
+  exit 1
+fi

@@ -321,7 +321,19 @@ fi
 OLD_MAIN="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" merge --ff-only "$BRANCH"
 
+VERIFY_LOG=""
+cleanup_verify_log() {
+  if [[ -n "${VERIFY_LOG:-}" && -f "$VERIFY_LOG" ]]; then
+    rm -f "$VERIFY_LOG"
+  fi
+}
+trap cleanup_verify_log EXIT
+
 verify_failed=0
+if [[ -n "$IOS_SCHEME" || -n "$MAIN_VERIFY_CMD" ]]; then
+  VERIFY_LOG="$(mktemp "${TMPDIR:-/tmp}/wt-merge-verify.XXXXXX")"
+fi
+
 if [[ -n "$IOS_SCHEME" ]]; then
   if [[ "$IOS_PROJECT" = /* ]]; then
     PROJ_PATH="$IOS_PROJECT"
@@ -354,23 +366,31 @@ if [[ -n "$IOS_SCHEME" ]]; then
       printf -v qtok '%q' "$tok"
       quoted_xb+="${quoted_xb:+ }$qtok"
     done
-    if ! bash -lc "$BUILD_LOCK_CMD $quoted_xb"; then
+    if ! bash -lc "$BUILD_LOCK_CMD $quoted_xb" >> "$VERIFY_LOG" 2>&1; then
       verify_failed=1
     fi
   else
-    if ! "${xb_cmd[@]}"; then
+    if ! "${xb_cmd[@]}" >> "$VERIFY_LOG" 2>&1; then
       verify_failed=1
     fi
   fi
 fi
 
 if (( verify_failed == 0 )) && [[ -n "$MAIN_VERIFY_CMD" ]]; then
-  if ! (cd "$REPO" && bash -lc "$MAIN_VERIFY_CMD"); then
+  if ! (cd "$REPO" && bash -lc "$MAIN_VERIFY_CMD") >> "$VERIFY_LOG" 2>&1; then
     verify_failed=1
   fi
 fi
 
 if (( verify_failed != 0 )); then
+  echo "[wt-merge] === Post-merge verification error summary ===" >&2
+  err_summary="$({ grep -E '(error:|BUILD FAILED|The following build commands failed)' "$VERIFY_LOG" || true; } | head -n 40)"
+  if [[ -n "$err_summary" ]]; then
+    echo "$err_summary" >&2
+  fi
+  echo "[wt-merge] === Verification log tail (last 50 lines) ===" >&2
+  tail -n 50 "$VERIFY_LOG" >&2 || true
+  echo "[wt-merge] ============================================" >&2
   git -C "$REPO" reset --hard "$OLD_MAIN"
   die "post-merge verification failed; rolled back $MAIN_BRANCH to $OLD_MAIN"
 fi

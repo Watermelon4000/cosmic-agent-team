@@ -287,6 +287,49 @@ def run_agy(
     return rc, conv_id, finished_reason, response
 
 
+def resolve_git_common_dir(cwd: pathlib.Path) -> str | None:
+    """Return resolved git common-dir when it lives outside cwd (e.g. a git worktree)."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), "rev-parse", "--git-common-dir"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return None
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    raw = pathlib.Path(proc.stdout.strip())
+    common = (cwd / raw).resolve() if not raw.is_absolute() else raw.resolve()
+    cwd_resolved = cwd.resolve()
+    try:
+        common.relative_to(cwd_resolved)
+        return None
+    except ValueError:
+        return str(common) if common.exists() else None
+
+
+def build_codex_add_dirs(cwd: pathlib.Path, add_dirs: list[str] | None = None) -> list[str]:
+    """Build deduplicated --add-dir list, auto-including external git-common-dir for worktrees."""
+    resolved_seen: set[str] = set()
+    result: list[str] = []
+    for d in add_dirs or []:
+        if not d:
+            continue
+        result.append(d)
+        try:
+            resolved_seen.add(str(pathlib.Path(d).expanduser().resolve()))
+        except OSError:
+            resolved_seen.add(d)
+    common_dir = resolve_git_common_dir(cwd)
+    if common_dir and common_dir not in resolved_seen:
+        result.append(common_dir)
+    return result
+
+
 def run_codex_worker(
     cwd: pathlib.Path,
     model: str,
@@ -299,9 +342,8 @@ def run_codex_worker(
     add_dirs: list[str] | None = None,
 ) -> tuple[int, str, str, str]:
     extra_dirs: list[str] = []
-    for d in add_dirs or []:
-        if d:
-            extra_dirs.extend(["--add-dir", d])
+    for d in build_codex_add_dirs(cwd, add_dirs):
+        extra_dirs.extend(["--add-dir", d])
 
     if resume_id:
         cmd = [
@@ -484,6 +526,157 @@ def collect_git_context(cwd: pathlib.Path) -> str:
     return "\n\n".join(parts)
 
 
+def _git_path(cwd: pathlib.Path, rel: str) -> pathlib.Path | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), "rev-parse", "--git-path", rel],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return None
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    p = pathlib.Path(proc.stdout.strip())
+    return p if p.is_absolute() else (cwd / p)
+
+
+def adopt_rescue_git_state(
+    cwd: pathlib.Path,
+    out_dir: pathlib.Path,
+    job_id: str,
+    fallback_model: str,
+    rescue_start_ts: float,
+    is_post_stage: bool,
+    auto_commit_rescue: bool = True,
+) -> tuple[bool, str]:
+    """Adopt a rescue bundle or host-commit uncommitted rescue edits outside sandbox."""
+    bundle_path = out_dir / f"{job_id}_rescue.bundle"
+    if bundle_path.is_file():
+        try:
+            bundle_mtime = bundle_path.stat().st_mtime
+        except OSError:
+            bundle_mtime = -1.0
+        if bundle_mtime >= rescue_start_ts:
+            fetch_proc = subprocess.run(
+                ["git", "-C", str(cwd), "fetch", str(bundle_path), "HEAD"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if fetch_proc.returncode == 0:
+                reset_proc = subprocess.run(
+                    ["git", "-C", str(cwd), "reset", "--hard", "FETCH_HEAD"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                if reset_proc.returncode == 0:
+                    msg = f"[host-adopt] Applied rescue bundle {bundle_path}"
+                    print(msg, flush=True)
+                    return True, msg
+                err = (reset_proc.stderr or reset_proc.stdout).strip()
+                msg = f"[host-adopt] Failed resetting to rescue bundle {bundle_path}: {err}"
+                print(msg, file=sys.stderr, flush=True)
+                return False, msg
+            err = (fetch_proc.stderr or fetch_proc.stdout).strip()
+            msg = f"[host-adopt] Failed fetching rescue bundle {bundle_path}: {err}"
+            print(msg, file=sys.stderr, flush=True)
+
+    if not auto_commit_rescue:
+        return False, ""
+
+    try:
+        wt_proc = subprocess.run(
+            ["git", "-C", str(cwd), "rev-parse", "--is-inside-work-tree"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return False, ""
+    if wt_proc.returncode != 0 or wt_proc.stdout.strip() != "true":
+        return False, ""
+
+    for marker in ("rebase-merge", "rebase-apply", "MERGE_HEAD"):
+        mpath = _git_path(cwd, marker)
+        if mpath is not None and mpath.exists():
+            return False, f"skipped host commit: {marker} in progress"
+
+    status_proc = subprocess.run(
+        ["git", "-C", str(cwd), "status", "--porcelain"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    if status_proc.returncode != 0:
+        return False, ""
+    status_lines = [ln for ln in status_proc.stdout.splitlines() if ln.strip()]
+    if not status_lines:
+        return False, ""
+
+    has_tracked_changes = any(not ln.startswith("?? ") for ln in status_lines)
+    if not (is_post_stage or has_tracked_changes):
+        return False, ""
+
+    nm_link = cwd / "node_modules"
+    if nm_link.is_symlink():
+        nm_link.unlink()
+
+    add_proc = subprocess.run(
+        ["git", "-C", str(cwd), "add", "-A"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    if add_proc.returncode != 0:
+        err = (add_proc.stderr or add_proc.stdout).strip()
+        msg = f"[host-adopt] git add -A failed: {err}"
+        print(msg, file=sys.stderr, flush=True)
+        return False, msg
+
+    diff_proc = subprocess.run(
+        ["git", "-C", str(cwd), "diff", "--cached", "--quiet"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=10,
+        check=False,
+    )
+    if diff_proc.returncode == 0:
+        return False, ""
+
+    commit_msg = f"chore: apply rescue fixes for {job_id} (host commit)\n\nModel: {fallback_model or 'rescue'}"
+    commit_proc = subprocess.run(
+        ["git", "-C", str(cwd), "commit", "-m", commit_msg],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if commit_proc.returncode == 0:
+        msg = f"[host-adopt] Host-committed rescue changes for {job_id} ({fallback_model})"
+        print(msg, flush=True)
+        return True, msg
+    err = (commit_proc.stderr or commit_proc.stdout).strip()
+    msg = f"[host-adopt] Host commit failed for {job_id}: {err}"
+    print(msg, file=sys.stderr, flush=True)
+    return False, msg
+
+
 def build_rescue_prompt(
     original_brief: str,
     stage: str,
@@ -491,6 +684,7 @@ def build_rescue_prompt(
     git_context: str,
     primary_engine: str,
     primary_model: str,
+    rescue_bundle_path: pathlib.Path | str = "",
 ) -> str:
     if stage == "post_cmd_failed":
         stage_instructions = (
@@ -504,6 +698,12 @@ def build_rescue_prompt(
             "Inspect what the previous model already modified or left behind in the workspace, diagnose and fix the root cause "
             "cleanly, and satisfy all brief requirements below (do not commit or push unless explicitly instructed by the brief)."
         )
+    bundle_target = str(rescue_bundle_path) if rescue_bundle_path else "<out_dir>/<job_id>_rescue.bundle"
+    sandbox_guidance = (
+        f"If sandbox rules (e.g. Codex Seatbelt) block `.git` writes inside a worktree, simply leave verified "
+        f"file edits in the working tree (or write a git bundle to `{bundle_target}`).\n"
+        "The host dispatcher will automatically commit or apply your edits before retrying verification or merge."
+    )
     sections = [
         "# Cross-Model Rescue Assignment",
         (
@@ -511,6 +711,7 @@ def build_rescue_prompt(
             "and escalated this task to you for forensic rescue."
         ),
         stage_instructions,
+        sandbox_guidance,
         "## Failure Log Tail (Last 80 Lines)",
         f"```\n{tail_text(failure_tail, 80) or '(no error output captured)'}\n```",
     ]
@@ -784,6 +985,7 @@ def main() -> int:
     ap.add_argument("--fallback-effort", default="high", help="Reasoning effort for rescue worker (default: high)")
     ap.add_argument("--no-fallback", action="store_true", help="Disable cross-model rescue escalation")
     ap.add_argument("--no-rescue-post-cmd", action="store_true", help="Disable automatic cross-model rescue on --post-cmd failure")
+    ap.add_argument("--no-auto-commit-rescue", action="store_true", help="Disable host-side auto-commit of uncommitted rescue edits")
     ap.add_argument("--max-rescue-attempts", type=int, default=1, help="Max cross-model rescue attempts (default: 1)")
     ap.add_argument("--review-codex", action="store_true", help="Enable optional Codex read-only diff review")
     ap.add_argument("--review-deepseek", action="store_true", help="Enable optional OpenCode read-only diff review")
@@ -857,7 +1059,9 @@ def main() -> int:
                 git_context=git_ctx,
                 primary_engine=args.engine,
                 primary_model=args.model,
+                rescue_bundle_path=out_dir / f"{args.job_id}_rescue.bundle",
             )
+            rescue_start_ts = time.time()
             r_rc, rescue_sid, _r_reason, r_resp, r_log_path = run_single_engine_turn(
                 engine=fb_engine,
                 model=fb_model,
@@ -873,6 +1077,15 @@ def main() -> int:
             )
             last_rescue_log_name = r_log_path.name
             if r_rc == 0:
+                adopt_rescue_git_state(
+                    cwd=cwd,
+                    out_dir=out_dir,
+                    job_id=args.job_id,
+                    fallback_model=fb_model,
+                    rescue_start_ts=rescue_start_ts,
+                    is_post_stage=is_post_stage,
+                    auto_commit_rescue=not args.no_auto_commit_rescue,
+                )
                 if args.verify_cmd:
                     board_sync("VERIFYING", f"Verifying rescue by {fb_engine}/{fb_model} (#{r_attempt})")
                     v_log = out_dir / f"{args.job_id}_{suffix_prefix}_{r_attempt}_verify.log"

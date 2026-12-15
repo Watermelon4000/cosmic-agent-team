@@ -107,3 +107,10 @@ On-demand troubleshooting cheatsheet for `chief-of-staff` multi-agent pipelines.
 - Classify visual assets by native depth suitability before slicing or layering:
   - **Tier A ("Born-for-3D")**: Single high-volume isolated subject on a solid matte backdrop with clean silhouette margins (no cropped edges or edge-bleeding smoke) -> render as true multi-layer parallax relief.
   - **Tier B (Flat Archival / Full-Bleed Illustrations)**: Historical prints, dense flat paintings, or full-bleed compositions -> render as subtle micro-emboss / foil thick-paper cards instead of forcing fake depth slicing.
+
+## 10. Codex Worktree `.git` Seatbelt & Silent Detached Failures
+
+- **Codex Seatbelt `.git/worktrees` write block**: Running `codex exec --sandbox workspace-write` inside a Git worktree blocks writes to the shared `<main-repo>/.git/worktrees/<wt>` metadata directory; Codex edits files cleanly (or exports a `.bundle`) but cannot update `HEAD`, causing `verify-cmd` or `wt-merge.sh` retries to fail.
+  - *Mechanical fix in `dispatch-loop.py`*: Automatically appends `--add-dir <git-common-dir>` for worktrees, instructs rescue agents to leave verified working-tree edits or export `<out_dir>/<job_id>_rescue.bundle`, and performs host-side bundle adoption (`git fetch <bundle> HEAD && git reset --hard FETCH_HEAD`) or auto-commit (unlinking any `node_modules` symlink first) before retrying `--verify-cmd` / `--post-cmd`.
+- **Detached worker silent failures**: Background pipeline scripts that block or fail inside `dispatch-loop.py` do not notify the coordinator on their own.
+  - *Mechanical fix (`scripts/watch-wave.py`)*: Arm a single `kqueue` sentinel watching `BOARD.md`'s parent directory (`KQ_FILTER_VNODE`) and wave PIDs (`KQ_FILTER_PROC`, 0.0% CPU on macOS/BSD; 2s fallback on Linux) so any `BLOCKED`/`FAILED` status or wave exit immediately prints `SENTINEL_EVENT=WORKER_BLOCKED` (with log tails) or `SENTINEL_EVENT=WAVE_COMPLETE`.

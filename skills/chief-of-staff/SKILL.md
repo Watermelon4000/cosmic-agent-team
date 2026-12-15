@@ -45,8 +45,8 @@ Maximize parallel coding (`<= 5` concurrent) and never queue for fake dependenci
 2. **Read-Only Audits / Research**: Do **not** create a worktree; run with `--cwd "$REPO"` and instruct the worker to write its structured report to `<scratch>/report_<id>.md`.
 3. **Serialized Heavy Build Lock**: For resource-intensive toolchains (e.g. Xcode / Simulator / Rust / Flutter), wrap builds in a lock command (e.g., `flock`) and reuse shared caches (`-derivedDataPath "$MAIN_REPO/build/dd-sim" -clonedSourcePackagesDirPath "$HOME/.cache/spm-<repo>"`).
 4. **Serialized Merge to `main` (`scripts/wt-merge.sh`)**: Prefer invoking `scripts/wt-merge.sh --repo "$REPO" --wt "$WT" --branch "wt/<task>" --commit-msg "..." [--ios-project ... --ios-scheme ...]` as `--post-cmd` instead of ad-hoc `git pull --ff-only` snippets:
-   - Holds `/tmp/<repo>-merge.lock` (`fcntl.flock`), syncs strictly via `git fetch && git merge --ff-only origin/main` (preventing `.git/FETCH_HEAD` races), unlinks symlinked `node_modules` before `git add -A`, auto-resolves pure `project.pbxproj` conflicts via `xcodegen generate -q && plutil -lint`, runs single-path verification (rolling back `main` on failure), pushes, and removes the worktree + branch.
-   - If source conflicts or post-merge build errors occur, `wt-merge.sh` aborts/rolls back cleanly and `dispatch-loop.py` automatically triggers one cross-model `post-cmd` rescue + retry (when `--fallback-engine` is configured and `--no-rescue-post-cmd` is not set) before escalating.
+   - Holds `/tmp/<repo>-merge.lock` (`fcntl.flock`), syncs strictly via `git fetch && git merge --ff-only origin/main` (preventing `.git/FETCH_HEAD` races), unlinks symlinked `node_modules` before `git add -A`, auto-resolves pure `project.pbxproj` conflicts via `xcodegen generate -q && plutil -lint`, runs single-path verification (rolling back `main` on failure and surfacing compiler error lines before rollback), pushes, and removes the worktree + branch.
+   - If source conflicts or post-merge build errors occur, `wt-merge.sh` aborts/rolls back cleanly and `dispatch-loop.py` automatically triggers one cross-model `post-cmd` rescue + retry (when `--fallback-engine` is configured and `--no-rescue-post-cmd` is not set) before escalating. For sandboxed Codex worktree rescues where `.git/worktrees` writes are blocked, `dispatch-loop.py` auto-passes `--add-dir <git-common-dir>` and runs host-side bundle adoption / uncommitted-edit auto-commit (`--no-auto-commit-rescue` to disable) before retrying verification or `wt-merge.sh`.
 
 ### Low-RAM / Constrained-SSD Parallel Strategy ("Edit in Parallel, Build on One Fixed Path")
 
@@ -81,7 +81,12 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
    python3 "$BOARD_SCRIPTS/queue_board.py" --board "$SCRATCH/BOARD.md" \
      --id W33 --task "..." --model gpt-5.4 --after W32
    ```
-5. **No Polling Spam**: Rely on `dispatch-loop.py` auto-resume on timeout (`TIMEOUT_RESUME`) and build auto-fix (`FIXING_BUILD`), reporting cleanly at milestones or when asked for status.
+5. **Zero-CPU Wave Sentinel (`watch-wave.py`) & No Polling Spam**: Immediately after launching a detached wave, arm **one** zero-CPU background sentinel so `BLOCKED`/`FAILED` rows or wave exit wake the Chief-of-Staff automatically without polling:
+   ```zsh
+   python3 "$SKILL_DIR/scripts/watch-wave.py" \
+     --board "$SCRATCH/BOARD.md" --pids "$PIPE_PID" --repo "$MAIN_REPO" --max-wait 3600
+   ```
+   - Uses `kqueue` (`KQ_FILTER_VNODE` on `BOARD.md`'s directory + `KQ_FILTER_PROC` on `--pids`, 0.0% CPU on macOS/BSD; 2s lightweight fallback on Linux) and exits immediately on `SENTINEL_EVENT=WORKER_BLOCKED` (with log tails), `SENTINEL_EVENT=WAVE_COMPLETE`, or `SENTINEL_EVENT=TIMEOUT_HEARTBEAT`.
 6. **Static HTML Export (`render_board.py`)**: Run `python3 "$BOARD_SCRIPTS/render_board.py" --board "$SCRATCH/BOARD.md" --html "$OUTPUT_DIR/board.html" --refresh-template` anytime to re-sort (`Blocked -> Active -> Waiting -> Done`) and export a standalone single-file `board.html`.
 
 ### Pluggable Release / OTA QR Interface & Optional Wave-End Release Hook (`ota_latest.json` / `release_latest.json`)

@@ -281,12 +281,13 @@ def main() -> int:
             return True
 
         live_pids = [p for p in watched_pids if is_live(p)]
-        if watched_pids and not live_pids:
-            non_done = [
-                (r["id"], r["status"])
-                for r in rows
-                if not r["status"].upper().startswith("DONE")
-            ]
+        non_done = [
+            (r["id"], r["status"])
+            for r in rows
+            if not r["status"].upper().startswith(("DONE", "SUPERSEDED"))
+        ]
+        if (watched_pids and not live_pids) or (not watched_pids and rows and not non_done):
+            superseded_count = sum(1 for r in rows if r["status"].upper().startswith("SUPERSEDED"))
             log_meta(f"wave complete remaining_non_done={len(non_done)}")
             print("SENTINEL_EVENT=WAVE_COMPLETE", flush=True)
             print(f"REMAINING_NON_DONE={non_done}", flush=True)
@@ -311,11 +312,14 @@ def main() -> int:
                 [{"id": r["id"], "status": r["status"], "note": r["note"]} for r in rows],
             )
             if args.notify:
-                summary = (
-                    f"Wave complete ({len(rows)} jobs, all DONE)"
-                    if not non_done
-                    else f"Wave complete ({len(non_done)} non-DONE)"
-                )
+                if not non_done:
+                    summary = (
+                        f"Wave complete ({len(rows)} jobs, all DONE)"
+                        if superseded_count == 0
+                        else f"Wave complete ({len(rows) - superseded_count} DONE, {superseded_count} SUPERSEDED)"
+                    )
+                else:
+                    summary = f"Wave complete ({len(non_done)} non-DONE)"
                 _send_macos_notification("Cosmic Agent Team", summary, "Glass")
             return True
 

@@ -2209,7 +2209,12 @@
       } catch (_) {}
     }
 
+    function isTaskSuperseded(t) {
+      return Boolean(t && (t.isSuperseded || /^SUPERSEDED/i.test(String(t.badge || t.statusRaw || ''))));
+    }
+
     function baseTaskState(t) {
+      if (isTaskSuperseded(t)) return 'archived';
       if (t.state === 'blocked' || t.state === 'running' || t.state === 'queued' || t.state === 'ready_archive' || t.state === 'archived') {
         return t.state;
       }
@@ -2220,6 +2225,7 @@
     }
 
     function getEffectiveTaskState(t) {
+      if (isTaskSuperseded(t)) return 'archived';
       const base = baseTaskState(t);
       if (base === 'blocked' || base === 'running' || base === 'queued') {
         // Still allow optimistic archive if user triggered archive right as state settled
@@ -2828,6 +2834,7 @@
           taskState,
           isRescue,
           isEscalate,
+          isSuperseded: isTaskSuperseded(t),
           normalizedModel,
           modelDisplay: planetSpec.displayName || displayModelName(t.model, normalizedModel, { ...t, isRescue }),
           planetSpec,
@@ -4234,6 +4241,12 @@
     function buildRemnantMoonSvg(n, isSelected, isDimmed) {
       const { x, y, r } = n;
       const idFont = n.id.length >= 6 ? 8.5 : (n.id.length >= 5 ? 9.5 : 10.5);
+      const supPill = n.isSuperseded ? `
+            <g transform="translate(0, ${(r + 29).toFixed(1)})">
+              <rect x="-20" y="-6.5" width="40" height="13" rx="6.5" fill="rgba(15, 23, 42, 0.88)" stroke="rgba(148, 163, 184, 0.36)" stroke-width="0.7" />
+              <text x="0" y="2.6" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-weight="600">已顶替</text>
+            </g>
+      ` : '';
       return `
         <g
           class="tree-node planet-node remnant-node ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
@@ -4241,17 +4254,18 @@
           data-state="archived"
           tabindex="0"
           role="button"
-          aria-label="${escHtml(n.id)} ${escHtml(n.label)}（已归档）"
+          aria-label="${escHtml(n.id)} ${escHtml(n.label)}${n.isSuperseded ? '（已顶替归档）' : '（已归档）'}"
         >
           <g transform="translate(${x}, ${y})">
             <circle cx="0" cy="0" r="${(r + 5).toFixed(1)}" fill="transparent" />
             <g class="planet-body webgl-hide-fallback" pointer-events="none">
-              <circle cx="0" cy="0" r="${r}" fill="url(#planet-remnant-grad)" stroke="${isSelected ? '#fde68a' : 'rgba(167, 139, 250, 0.38)'}" stroke-width="${isSelected ? 1.8 : 0.95}" />
+              <circle cx="0" cy="0" r="${r}" fill="url(#planet-remnant-grad)" stroke="${isSelected ? '#fde68a' : (n.isSuperseded ? 'rgba(148, 163, 184, 0.34)' : 'rgba(167, 139, 250, 0.38)')}" stroke-width="${isSelected ? 1.8 : 0.95}" />
             </g>
             <g class="planet-body">
               <text x="0" y="3.6" text-anchor="middle" fill="#e2e8f0" stroke="rgba(2, 4, 10, 0.94)" stroke-width="2.8" paint-order="stroke" font-size="${idFont}" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escHtml(n.id)}</text>
             </g>
-            <text x="0" y="${(r + 15).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" stroke="rgba(2, 4, 12, 0.94)" stroke-width="3.6" paint-order="stroke" font-size="11" font-weight="500">${escHtml(n.label)}</text>
+            <text x="0" y="${(r + 15).toFixed(1)}" text-anchor="middle" fill="${n.isSuperseded ? '#94a3b8' : '#cbd5e1'}" stroke="rgba(2, 4, 12, 0.94)" stroke-width="3.6" paint-order="stroke" font-size="11" font-weight="500">${escHtml(n.label)}</text>
+            ${supPill}
           </g>
         </g>
       `;
@@ -6626,7 +6640,7 @@
     }
 
     function buildStructuredFallbackReport(n) {
-      const st = n.taskState === 'ready_archive' ? '✓ 已完成 · 待归档' : (n.taskState === 'archived' ? '已归档（黑洞）' : (n.badge || n.taskState || ''));
+      const st = n.taskState === 'ready_archive' ? '✓ 已完成 · 待归档' : (n.isSuperseded ? '已顶替 · 黑洞归档' : (n.taskState === 'archived' ? '已归档（黑洞）' : (n.badge || n.taskState || '')));
       const spec = getNodePlanetSpec(n);
       const isCompleted = n.taskState === 'ready_archive' || n.taskState === 'archived';
       return [
@@ -7144,7 +7158,7 @@
         : 'status-done';
       stEl.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${stCls}`;
       stEl.textContent = n.taskState === 'ready_archive' ? '✓ 已完成 · 待归档'
-        : (n.taskState === 'archived' ? '已归档 · 黑洞' : (n.isEscalate ? `✦ ${n.badge || 'ESCALATE(chief)'}` : (n.isRescue ? `⚡ ${n.badge || 'RESCUE'}` : (n.badge || n.group.toUpperCase()))));
+        : (n.isSuperseded ? '已顶替 · 黑洞归档' : (n.taskState === 'archived' ? '已归档 · 黑洞' : (n.isEscalate ? `✦ ${n.badge || 'ESCALATE(chief)'}` : (n.isRescue ? `⚡ ${n.badge || 'RESCUE'}` : (n.badge || n.group.toUpperCase())))));
 
       document.getElementById('modal-project').textContent = n.project || 'Worker';
       document.getElementById('modal-time').textContent = n.time ? `更新 ${n.time}` : '';
@@ -7211,6 +7225,12 @@
         document.getElementById('btn-modal-archive').addEventListener('click', () => {
           archivePlanetIds([n.id], false);
         });
+      } else if (!n.virtual && n.isSuperseded) {
+        actEl.innerHTML = `
+          <span class="text-[11px] text-slate-400">已被更新任务顶替，自动归档于黑洞事件视界内</span>
+        `;
+        actEl.classList.remove('hidden');
+        actEl.classList.add('flex');
       } else if (!n.virtual && n.taskState === 'archived') {
         actEl.innerHTML = `
           <span class="text-[11px] text-slate-400">当前已归档于黑洞事件视界内</span>
@@ -7301,7 +7321,7 @@
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="px-2 py-0.5 rounded font-mono text-xs font-semibold badge-chip text-slate-100">${escHtml(t.id)}</span>
-                      <span class="px-2 py-0.5 rounded-full text-xs font-medium border ${stCls}">${t.taskState === 'ready_archive' ? '✓ 待归档' : escHtml(t.badge)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-xs font-medium border ${stCls}">${t.taskState === 'ready_archive' ? '✓ 待归档' : (t.isSuperseded ? '已顶替' : escHtml(t.badge))}</span>
                       <span class="px-2 py-0.5 rounded text-xs badge-chip text-slate-300">${escHtml(shortModel(t.model))}</span>
                       ${depTag}
                     </div>

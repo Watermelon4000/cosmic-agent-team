@@ -95,6 +95,7 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
 ### Pluggable Release / OTA QR Interface & Optional Wave-End Release Hook (`ota_latest.json` / `release_latest.json`)
 
 - **Optional Wave-End Release Hook**: For mobile or preview-driven repos, you may chain a detached build/OTA packaging worker automatically at the end of a clean wave to build a signed test artifact, publish to your private staging/OTA host, and refresh `release_latest.json` (or `ota_latest.json`) so the Golden Milestone planet's QR updates live via SSE. Keep production deploys, store submissions, and remote database migrations strictly gated on explicit human approval.
+- **Latest-Wins Release / OTA Coalescing (`--supersede-key`)**: Pass `--supersede-key ota:<repo>` on wave-end release/OTA `dispatch-loop.py` jobs so newer builds automatically supersede older `QUEUED` (or colliding `RUNNING`) jobs, inherit unfinished upstream waits, and auto-archive the superseded planet (`SUPERSEDED`).
 - `render_board.py` and `serve_board.py` auto-detect `ota_latest.json` or `release_latest.json` next to `BOARD.md` / `board.html` (or via `--ota <path>`).
 - Supported JSON fields:
   - `app_name` / `title`, `version`, `build`, `commit`, `size_mb`, `sha256` (or `sha256_prefix`)

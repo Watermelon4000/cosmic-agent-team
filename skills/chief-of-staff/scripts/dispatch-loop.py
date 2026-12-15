@@ -29,12 +29,18 @@ DEFAULT_BOARD_HEADER = [
 ]
 
 QUOTA_LIMIT_RE = re.compile(r"(usage limit|rate limit|quota exceeded|429)", re.IGNORECASE)
+TERMINAL_OK_STATUS_PREFIXES = ("DONE", "SUPERSEDED")
+SUPERSEDE_HISTORY_LIMIT = 50
 
 
 class _SignalInterrupt(BaseException):
     def __init__(self, signum: int) -> None:
         super().__init__(signum)
         self.signum = signum
+
+
+class _SupersededAbort(BaseException):
+    """Raised when the current job is superseded by a newer --supersede-key job."""
 
 
 def _kill_process_group(proc: subprocess.Popen[str]) -> None:
@@ -141,10 +147,13 @@ def run_process_group(cmd: list[str], cwd: pathlib.Path | str, timeout: int | fl
         _kill_process_group(proc)
         stdout, stderr = _drain_pipes(proc, exc)
         return 124, stdout, stderr, True
-    except _SignalInterrupt as exc:
+    except _SignalInterrupt:
+        if is_main:
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(sig, signal.SIG_IGN)
         _kill_process_group(proc)
         _drain_pipes(proc)
-        raise SystemExit(128 + exc.signum)
+        raise
     except BaseException:
         _kill_process_group(proc)
         _drain_pipes(proc)
@@ -209,6 +218,10 @@ def update_board(
                     if len(parts) >= 7:
                         parts[5] = f"{status} ({now})"
                         parts[6] = safe_note
+                        if not status.upper().startswith("SUPERSEDED") and parts[4].strip("` ").upper().startswith("SUPERSEDED"):
+                            out.append(line)
+                            found = True
+                            continue
                         line = "| " + " | ".join(parts[1:-1]) + " |"
                         found = True
                 out.append(line)
@@ -273,21 +286,385 @@ def read_board_statuses(board_path: pathlib.Path) -> dict[str, str]:
     return statuses
 
 
+def _pid_is_live(pid: int) -> bool:
+    """Return True if pid > 1 is alive and not a zombie."""
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    try:
+        proc = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return False
+        stat = proc.stdout.strip().upper()
+        if not stat or stat.startswith("Z"):
+            return False
+    except Exception:
+        pass
+    return True
+
+
+def _dedup_preserve_order(items: list[str], exclude: set[str] | None = None) -> list[str]:
+    excluded = exclude or set()
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in items:
+        item = (raw or "").strip("` ")
+        if not item or item in excluded or item in seen:
+            continue
+        seen.add(item)
+        out.append(item)
+    return out
+
+
+def _registry_paths(board_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    board_dir = board_path.parent
+    return board_dir / ".supersede_registry.json", board_dir / ".supersede_registry.lock"
+
+
+def _read_registry_unlocked(reg_path: pathlib.Path) -> dict:
+    if not reg_path.is_file():
+        return {}
+    try:
+        raw = reg_path.read_text(encoding="utf-8").strip()
+        if not raw:
+            return {}
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_registry_unlocked(reg_path: pathlib.Path, data: dict) -> None:
+    payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    tmp = reg_path.with_name(f".{reg_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, reg_path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _record_superseded_id(entry: dict, old_id: str, new_id: str) -> None:
+    sup = entry.get("superseded_ids")
+    if not isinstance(sup, dict):
+        sup = {}
+    if old_id in sup:
+        del sup[old_id]
+    sup[old_id] = new_id
+    while len(sup) > SUPERSEDE_HISTORY_LIMIT:
+        oldest_key = next(iter(sup))
+        del sup[oldest_key]
+    entry["superseded_ids"] = sup
+
+
+def _is_job_superseded(board_path: pathlib.Path, supersede_key: str, job_id: str) -> bool:
+    if supersede_key:
+        reg_path, lock_path = _registry_paths(board_path)
+        if reg_path.is_file():
+            try:
+                board_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(lock_path, "w", encoding="utf-8") as lockf:
+                    fcntl.flock(lockf, fcntl.LOCK_SH)
+                    try:
+                        data = _read_registry_unlocked(reg_path)
+                    finally:
+                        fcntl.flock(lockf, fcntl.LOCK_UN)
+                entry = data.get(supersede_key)
+                if isinstance(entry, dict):
+                    sup = entry.get("superseded_ids")
+                    if isinstance(sup, dict) and job_id in sup:
+                        return True
+            except OSError:
+                pass
+    statuses = read_board_statuses(board_path)
+    return statuses.get(job_id, "").startswith("SUPERSEDED")
+
+
+def _append_board_archived(board_path: pathlib.Path, job_id: str, renderer_path: str = "") -> None:
+    renderer = find_renderer(board_path, renderer_path)
+    if renderer is not None:
+        try:
+            import importlib.util
+
+            spec = importlib.util.spec_from_file_location("_render_board_mod", str(renderer))
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                if hasattr(mod, "mutate_archived_store"):
+                    mod.mutate_archived_store(board_path, add_ids=[job_id])
+                    return
+        except Exception:
+            pass
+    archive_path = board_path.parent / "board_archived.json"
+    lock_path = archive_path.with_name(archive_path.name + ".lock")
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as lockf:
+        fcntl.flock(lockf, fcntl.LOCK_EX)
+        try:
+            current_list: list[str] = []
+            if archive_path.is_file():
+                try:
+                    raw = json.loads(archive_path.read_text(encoding="utf-8") or "{}")
+                    items = raw.get("archived", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+                    seen: set[str] = set()
+                    for x in items:
+                        s = str(x).strip()
+                        if s and s not in seen:
+                            seen.add(s)
+                            current_list.append(s)
+                except Exception:
+                    current_list = []
+            if job_id not in current_list:
+                current_list.append(job_id)
+            payload_text = json.dumps({"archived": current_list}, ensure_ascii=False, indent=2) + "\n"
+            tmp = archive_path.with_name(f".{archive_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                tmp.write_text(payload_text, encoding="utf-8")
+                os.replace(tmp, archive_path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
+
+
+def _terminate_process_cleanly(pid: int, pgid: int, wait_secs: float = 4.0) -> None:
+    """Send SIGTERM (to pgid when distinct from ours, else pid), wait up to wait_secs, then SIGKILL if alive."""
+    if pid <= 1 or pid == os.getpid():
+        return
+    use_pgid = pgid > 1 and pgid != os.getpgrp()
+    try:
+        if use_pgid:
+            os.killpg(pgid, signal.SIGTERM)
+        else:
+            os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except OSError:
+        try:
+            os.kill(pid, signal.SIGTERM)
+            use_pgid = False
+        except OSError:
+            return
+
+    if wait_secs <= 0:
+        return
+    deadline = time.monotonic() + wait_secs
+    while time.monotonic() < deadline:
+        if not _pid_is_live(pid):
+            return
+        time.sleep(0.1)
+
+    try:
+        if use_pgid:
+            os.killpg(pgid, signal.SIGKILL)
+        else:
+            os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except OSError:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _supersede_phase1_register(
+    board_path: pathlib.Path,
+    supersede_key: str,
+    job_id: str,
+    self_wait: list[str],
+    task_desc: str,
+    model: str,
+    target: str,
+) -> tuple[list[str], dict | None]:
+    """Phase 1: Register in queued slot (if waiting), superseding any older queued job and merging waits."""
+    reg_path, lock_path = _registry_paths(board_path)
+    board_path.parent.mkdir(parents=True, exist_ok=True)
+    statuses = read_board_statuses(board_path)
+    merged_wait = _dedup_preserve_order(self_wait, exclude={job_id})
+    superseded_old: dict | None = None
+
+    with open(lock_path, "w", encoding="utf-8") as lockf:
+        fcntl.flock(lockf, fcntl.LOCK_EX)
+        try:
+            data = _read_registry_unlocked(reg_path)
+            entry = data.get(supersede_key)
+            if not isinstance(entry, dict):
+                entry = {"queued": None, "running": None, "superseded_ids": {}}
+
+            old_q = entry.get("queued")
+            if isinstance(old_q, dict):
+                old_id = str(old_q.get("job_id") or "").strip()
+                old_pid = int(old_q.get("pid") or 0)
+                old_wait = old_q.get("wait_for_done") or []
+                is_board_queued = statuses.get(old_id, "").startswith(("QUEUED", "WAITING", "PENDING", "WAIT"))
+                if old_id and old_id != job_id and (_pid_is_live(old_pid) or is_board_queued):
+                    merged_wait = _dedup_preserve_order(
+                        list(self_wait) + list(old_wait),
+                        exclude={old_id, job_id},
+                    )
+                    _record_superseded_id(entry, old_id, job_id)
+                    superseded_old = {
+                        "job_id": old_id,
+                        "pid": old_pid,
+                        "pgid": int(old_q.get("pgid") or 0),
+                        "task_desc": str(old_q.get("task_desc") or ""),
+                        "model": str(old_q.get("model") or ""),
+                        "target": str(old_q.get("target") or ""),
+                    }
+                    entry["queued"] = None
+                elif old_id != job_id:
+                    entry["queued"] = None
+
+            if merged_wait:
+                entry["queued"] = {
+                    "job_id": job_id,
+                    "pid": os.getpid(),
+                    "pgid": os.getpgrp(),
+                    "wait_for_done": merged_wait,
+                    "registered_at": time.time(),
+                    "task_desc": task_desc,
+                    "model": model,
+                    "target": target,
+                }
+            else:
+                entry["queued"] = None
+
+            data[supersede_key] = entry
+            _write_registry_unlocked(reg_path, data)
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
+
+    return merged_wait, superseded_old
+
+
+def _supersede_phase2_enter_running(
+    board_path: pathlib.Path,
+    supersede_key: str,
+    job_id: str,
+    task_desc: str,
+    model: str,
+    target: str,
+) -> tuple[bool, dict | None]:
+    """Phase 2: Enter running slot; return (is_superseded, old_running_to_evict)."""
+    reg_path, lock_path = _registry_paths(board_path)
+    board_path.parent.mkdir(parents=True, exist_ok=True)
+    evict_old: dict | None = None
+
+    with open(lock_path, "w", encoding="utf-8") as lockf:
+        fcntl.flock(lockf, fcntl.LOCK_EX)
+        try:
+            data = _read_registry_unlocked(reg_path)
+            entry = data.get(supersede_key)
+            if not isinstance(entry, dict):
+                entry = {"queued": None, "running": None, "superseded_ids": {}}
+
+            sup = entry.get("superseded_ids")
+            if isinstance(sup, dict) and job_id in sup:
+                return True, None
+
+            cur_q = entry.get("queued")
+            if isinstance(cur_q, dict) and str(cur_q.get("job_id") or "").strip() == job_id:
+                entry["queued"] = None
+
+            old_run = entry.get("running")
+            if isinstance(old_run, dict):
+                old_id = str(old_run.get("job_id") or "").strip()
+                old_pid = int(old_run.get("pid") or 0)
+                old_pgid = int(old_run.get("pgid") or 0)
+                if old_id and old_id != job_id and _pid_is_live(old_pid):
+                    _record_superseded_id(entry, old_id, job_id)
+                    evict_old = {
+                        "job_id": old_id,
+                        "pid": old_pid,
+                        "pgid": old_pgid,
+                        "task_desc": str(old_run.get("task_desc") or ""),
+                        "model": str(old_run.get("model") or ""),
+                        "target": str(old_run.get("target") or ""),
+                    }
+
+            entry["running"] = {
+                "job_id": job_id,
+                "pid": os.getpid(),
+                "pgid": os.getpgrp(),
+                "started_at": time.time(),
+                "task_desc": task_desc,
+                "model": model,
+                "target": target,
+            }
+            data[supersede_key] = entry
+            _write_registry_unlocked(reg_path, data)
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
+
+    return False, evict_old
+
+
+def _release_supersede_slots(board_path: pathlib.Path, supersede_key: str, job_id: str) -> None:
+    if not supersede_key:
+        return
+    reg_path, lock_path = _registry_paths(board_path)
+    if not reg_path.is_file():
+        return
+    try:
+        with open(lock_path, "w", encoding="utf-8") as lockf:
+            fcntl.flock(lockf, fcntl.LOCK_EX)
+            try:
+                data = _read_registry_unlocked(reg_path)
+                entry = data.get(supersede_key)
+                if not isinstance(entry, dict):
+                    return
+                changed = False
+                for slot_name in ("queued", "running"):
+                    slot = entry.get(slot_name)
+                    if isinstance(slot, dict) and str(slot.get("job_id") or "").strip() == job_id:
+                        entry[slot_name] = None
+                        changed = True
+                if changed:
+                    data[supersede_key] = entry
+                    _write_registry_unlocked(reg_path, data)
+            finally:
+                fcntl.flock(lockf, fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
 def wait_for_upstream_done(
     board_path: pathlib.Path,
     wait_ids: list[str],
     poll_timeout: int,
     fail_on_upstream_blocked: bool,
     board_sync,
+    job_id: str = "",
+    supersede_key: str = "",
 ) -> tuple[bool, str]:
-    """Wait at 0.0% CPU (kqueue on macOS, 2s poll fallback) until all wait_ids reach DONE."""
+    """Wait at 0.0% CPU (kqueue on macOS, 2s poll fallback) until all wait_ids reach DONE or SUPERSEDED."""
     deps_label = " + ".join(wait_ids)
     last_note = f"等待 {deps_label} DONE"
     board_sync("QUEUED", last_note, init_meta=True)
 
     def evaluate() -> tuple[str, str]:
         statuses = read_board_statuses(board_path)
-        if all(dep in statuses and statuses[dep].startswith("DONE") for dep in wait_ids):
+        if job_id and (
+            statuses.get(job_id, "").startswith("SUPERSEDED")
+            or (supersede_key and _is_job_superseded(board_path, supersede_key, job_id))
+        ):
+            return "superseded", ""
+        if all(dep in statuses and statuses[dep].startswith(TERMINAL_OK_STATUS_PREFIXES) for dep in wait_ids):
             return "ready", ""
         failed = [
             dep
@@ -309,6 +686,8 @@ def wait_for_upstream_done(
 
     start = time.monotonic()
     outcome, note = evaluate()
+    if outcome == "superseded":
+        raise _SupersededAbort()
     if outcome == "ready":
         return True, ""
     if outcome == "abort_blocked":
@@ -369,6 +748,8 @@ def wait_for_upstream_done(
             sync_file_watch()
 
             outcome, note = evaluate()
+            if outcome == "superseded":
+                raise _SupersededAbort()
             if outcome == "ready":
                 return True, ""
             if outcome == "abort_blocked":
@@ -396,6 +777,8 @@ def wait_for_upstream_done(
                     time.sleep(0.15)
                     sync_file_watch()
                 outcome, note = evaluate()
+                if outcome == "superseded":
+                    raise _SupersededAbort()
                 if outcome == "ready":
                     return True, ""
                 if outcome == "abort_blocked":
@@ -423,6 +806,8 @@ def wait_for_upstream_done(
                 sleep_sec = 2.0
             time.sleep(sleep_sec)
             outcome, note = evaluate()
+            if outcome == "superseded":
+                raise _SupersededAbort()
             if outcome == "ready":
                 return True, ""
             if outcome == "abort_blocked":
@@ -1389,6 +1774,11 @@ def main() -> int:
         default=[],
         help="Expected non-empty output file path; auto-recovers sibling UUID typos or retries before DONE",
     )
+    ap.add_argument(
+        "--supersede-key",
+        default="",
+        help="Optional latest-wins singleton key (e.g. ota:my-app) to supersede older QUEUED/RUNNING jobs",
+    )
     args = ap.parse_args()
 
     board = pathlib.Path(args.board)
@@ -1401,8 +1791,11 @@ def main() -> int:
         for p in (pathlib.Path(raw).expanduser() for raw in args.expect_file if raw.strip())
     ]
     job_start_ts = time.time()
+    supersede_key = (args.supersede_key or "").strip()
 
     def board_sync(status: str, note: str, init_meta: bool = False) -> None:
+        if supersede_key and _is_job_superseded(board, supersede_key, args.job_id):
+            raise _SupersededAbort()
         update_board(
             board,
             args.job_id,
@@ -1417,18 +1810,117 @@ def main() -> int:
         )
 
     wait_ids = _parse_wait_ids(args.wait_for_done)
-    if wait_ids:
-        ok_wait, _wait_err = wait_for_upstream_done(
-            board_path=board,
-            wait_ids=wait_ids,
-            poll_timeout=args.wait_poll_timeout,
-            fail_on_upstream_blocked=args.fail_on_upstream_blocked,
-            board_sync=board_sync,
-        )
-        if not ok_wait:
-            return 4
+    is_main_thread = threading.current_thread() is threading.main_thread()
+    prev_main_handlers: dict[int, object] = {}
 
-    board_sync("RUNNING", "Started detached self-healing worker", init_meta=True)
+    def _main_signal_handler(signum: int, _frame) -> None:
+        raise _SignalInterrupt(signum)
+
+    if is_main_thread:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            prev_main_handlers[sig] = signal.signal(sig, _main_signal_handler)
+
+    try:
+        if supersede_key:
+            wait_ids, superseded_old = _supersede_phase1_register(
+                board_path=board,
+                supersede_key=supersede_key,
+                job_id=args.job_id,
+                self_wait=wait_ids,
+                task_desc=args.task_desc or args.job_id,
+                model=args.model,
+                target=cwd.name,
+            )
+            if superseded_old is not None:
+                old_id = superseded_old["job_id"]
+                _append_board_archived(board, old_id, args.renderer)
+                update_board(
+                    board,
+                    old_id,
+                    "SUPERSEDED",
+                    f"已由 {args.job_id} 顶替（合并等待）",
+                    task_desc=superseded_old["task_desc"] or old_id,
+                    model=superseded_old["model"],
+                    target=superseded_old["target"],
+                    html_path=args.html,
+                    repos=args.repo,
+                    renderer_path=args.renderer,
+                )
+                _terminate_process_cleanly(superseded_old["pid"], 0, wait_secs=0.0)
+
+        if wait_ids:
+            ok_wait, _wait_err = wait_for_upstream_done(
+                board_path=board,
+                wait_ids=wait_ids,
+                poll_timeout=args.wait_poll_timeout,
+                fail_on_upstream_blocked=args.fail_on_upstream_blocked,
+                board_sync=board_sync,
+                job_id=args.job_id,
+                supersede_key=supersede_key,
+            )
+            if not ok_wait:
+                return 4
+
+        if supersede_key:
+            is_sup, evict_old = _supersede_phase2_enter_running(
+                board_path=board,
+                supersede_key=supersede_key,
+                job_id=args.job_id,
+                task_desc=args.task_desc or args.job_id,
+                model=args.model,
+                target=cwd.name,
+            )
+            if is_sup:
+                raise _SupersededAbort()
+            if evict_old is not None:
+                old_id = evict_old["job_id"]
+                _append_board_archived(board, old_id, args.renderer)
+                update_board(
+                    board,
+                    old_id,
+                    "SUPERSEDED",
+                    f"运行中已由 {args.job_id} 顶替",
+                    task_desc=evict_old["task_desc"] or old_id,
+                    model=evict_old["model"],
+                    target=evict_old["target"],
+                    html_path=args.html,
+                    repos=args.repo,
+                    renderer_path=args.renderer,
+                )
+                _terminate_process_cleanly(evict_old["pid"], evict_old["pgid"], wait_secs=4.0)
+
+        board_sync("RUNNING", "Started detached self-healing worker", init_meta=True)
+        return _execute_worker_job(args, board, cwd, out_dir, prompt, expected_files, job_start_ts, board_sync)
+    except _SupersededAbort:
+        if is_main_thread:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        print(f"[{args.job_id}] Superseded by newer --supersede-key job; exiting cleanly (rc=0)", flush=True)
+        return 0
+    except _SignalInterrupt as exc:
+        if is_main_thread:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if supersede_key and _is_job_superseded(board, supersede_key, args.job_id):
+            print(f"[{args.job_id}] Superseded on signal {exc.signum}; exiting cleanly (rc=0)", flush=True)
+            return 0
+        return 128 + exc.signum
+    finally:
+        if supersede_key:
+            _release_supersede_slots(board, supersede_key, args.job_id)
+        if is_main_thread:
+            for sig, handler in prev_main_handlers.items():
+                signal.signal(sig, handler)
+
+
+def _execute_worker_job(
+    args,
+    board: pathlib.Path,
+    cwd: pathlib.Path,
+    out_dir: pathlib.Path,
+    prompt: str,
+    expected_files: list[pathlib.Path],
+    job_start_ts: float,
+    board_sync,
+) -> int:
 
     rescued_note = ""
     rescue_used = False

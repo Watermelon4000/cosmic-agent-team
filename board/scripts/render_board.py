@@ -36,7 +36,7 @@ ACTIVE_PREFIXES = (
 )
 BLOCKED_PREFIXES = ("BLOCKED", "FAILED", "ERROR", "PARTIAL")
 WAITING_PREFIXES = ("WAITING", "QUEUED", "PENDING", "WAIT")
-DONE_PREFIXES = ("DONE", "COMPLETED", "MERGED", "SKIPPED", "ARCHIVED")
+DONE_PREFIXES = ("DONE", "COMPLETED", "MERGED", "SKIPPED", "ARCHIVED", "SUPERSEDED")
 
 WORKER_ID_RE = r"(?:[A-Z]{1,3}-)?[A-Z]\d+(?:-[A-Za-z0-9]+)?"
 DEP_TRIGGER_RE = re.compile(
@@ -152,6 +152,8 @@ def classify_status(raw_status: str) -> tuple[str, str, str]:
     if any(code.startswith(p) for p in WAITING_PREFIXES):
         return ("waiting", code, time_str)
     if any(code.startswith(p) for p in DONE_PREFIXES):
+        if code.startswith("SUPERSEDED"):
+            return ("done", "SUPERSEDED", time_str)
         return ("done", "ARCHIVED" if code.startswith("ARCHIVED") else "DONE", time_str)
     return ("active", code or "ACTIVE", time_str)
 
@@ -302,7 +304,7 @@ def compute_default_ready_ids(done_rows: list[dict], keep_recent: int = 2) -> se
     eligible = [
         (idx, r)
         for idx, r in enumerate(done_rows)
-        if "ARCHIVED" not in str(r.get("status_raw", "")).upper()
+        if not any(tag in str(r.get("status_raw", "")).upper() for tag in ("ARCHIVED", "SUPERSEDED"))
     ]
     if not eligible:
         return set()
@@ -335,7 +337,9 @@ def mutate_archived_store(
                 current_list = [
                     r["id"]
                     for r in done_rows
-                    if (r["id"] not in default_ready) or ("ARCHIVED" in str(r.get("status_raw", "")).upper())
+                    if (r["id"] not in default_ready)
+                    or ("ARCHIVED" in str(r.get("status_raw", "")).upper())
+                    or ("SUPERSEDED" in str(r.get("status_raw", "")).upper())
                 ]
 
             current_set = set(current_list)
@@ -595,7 +599,9 @@ def build_board_state(
     for r in sorted_rows:
         group = r["group"]
         raw_upper = str(r["status_raw"] or "").upper()
+        badge_upper = str(r["badge"] or "").upper()
         explicit_archived = "ARCHIVED" in raw_upper
+        is_superseded = badge_upper.startswith("SUPERSEDED") or "SUPERSEDED" in raw_upper
         if group == "blocked":
             task_state = "blocked"
         elif group == "active":
@@ -603,14 +609,13 @@ def build_board_state(
         elif group == "waiting":
             task_state = "queued"
         else:
-            if explicit_archived:
+            if explicit_archived or is_superseded:
                 task_state = "archived"
             elif archive_exists:
                 task_state = "archived" if r["id"] in archived_set else "ready_archive"
             else:
                 task_state = "ready_archive" if r["id"] in default_ready_ids else "archived"
 
-        badge_upper = str(r["badge"] or "").upper()
         is_rescue = badge_upper.startswith("RESCUE")
         is_escalate = badge_upper.startswith("ESCALATE")
         tasks.append(
@@ -625,9 +630,12 @@ def build_board_state(
                 "state": task_state,
                 "isRescue": is_rescue,
                 "isEscalate": is_escalate,
+                "isSuperseded": is_superseded,
                 "archived": task_state == "archived",
                 "readyArchive": task_state == "ready_archive",
-                "badge": "ARCHIVED" if task_state == "archived" else ("DONE" if task_state == "ready_archive" else r["badge"]),
+                "badge": "SUPERSEDED"
+                if is_superseded
+                else ("ARCHIVED" if task_state == "archived" else ("DONE" if task_state == "ready_archive" else r["badge"])),
                 "time": r["time"],
                 "notes": r["notes"],
                 "project": r["project"],
@@ -636,11 +644,14 @@ def build_board_state(
         )
 
     known_ids = {t["id"] for t in tasks}
+    superseded_ids = {t["id"] for t in tasks if t.get("isSuperseded")}
     edges: list[dict] = []
     seen_edges: set[tuple[str, str]] = set()
     for t in tasks:
+        if t.get("isSuperseded"):
+            continue
         for dep in t["dependsOn"]:
-            if dep in known_ids and (dep, t["id"]) not in seen_edges:
+            if dep in known_ids and dep not in superseded_ids and (dep, t["id"]) not in seen_edges:
                 seen_edges.add((dep, t["id"]))
                 edges.append(
                     {

@@ -25,10 +25,12 @@ import render_board  # noqa: E402
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+MD_PATH_MENTION_RE = re.compile(r"([A-Za-z0-9_./-]+\.md)\b", re.IGNORECASE)
 LOG_TAIL_BYTES = 16384
 DEFAULT_TAIL_LINES = 120
 MAX_TAIL_LINES = 300
 MAX_JSON_PARSE_BYTES = 65536
+MAX_REPORT_BYTES = 262144
 
 
 def _strip_ansi(text: str) -> str:
@@ -236,6 +238,190 @@ def query_task_logs(board_dir: pathlib.Path, task_id: str, file_name: str = "", 
         "truncated": truncated,
         "lines": lines,
         "updated_at": datetime.datetime.now().strftime("%H:%M:%S"),
+    }
+
+
+def _stem_matches_task_id(stem_lower: str, prefix: str, id_lower: str) -> bool:
+    if prefix:
+        if not stem_lower.startswith(prefix):
+            return False
+        rest = stem_lower[len(prefix) :]
+    else:
+        rest = stem_lower
+    return (
+        rest == id_lower
+        or rest.startswith(f"{id_lower}_")
+        or rest.startswith(f"{id_lower}-")
+        or rest.startswith(f"{id_lower}.")
+    )
+
+
+def _discover_task_report(
+    board_path: pathlib.Path,
+    task_id: str,
+) -> tuple[str | None, pathlib.Path | None, os.stat_result | None]:
+    """Safely discover the best .md report (or fallback brief) strictly inside <board_dir>."""
+    root = board_path.parent.resolve()
+    board_resolved = board_path.resolve() if board_path.exists() else None
+    id_lower = task_id.lower()
+
+    def _safe_md_file(cand: pathlib.Path) -> tuple[pathlib.Path, os.stat_result] | None:
+        try:
+            resolved = cand.resolve()
+            if not resolved.is_relative_to(root):
+                return None
+            if resolved.suffix.lower() != ".md" or not resolved.is_file():
+                return None
+            if board_resolved is not None and resolved == board_resolved:
+                return None
+            return resolved, resolved.stat()
+        except OSError:
+            return None
+
+    # 1. Explicit .md path mentioned in that row's Output / Notes column in BOARD.md
+    note_report_hits: list[tuple[pathlib.Path, os.stat_result]] = []
+    note_brief_hits: list[tuple[pathlib.Path, os.stat_result]] = []
+    try:
+        if board_path.is_file():
+            md_text = board_path.read_text(encoding="utf-8", errors="replace")
+            _, rows = render_board.parse_board_rows(md_text)
+            for row in rows:
+                if str(row.get("id", "")).strip().lower() != id_lower:
+                    continue
+                notes_blob = f"{row.get('notes', '')} {row.get('notes_raw', '')}"
+                for m in MD_PATH_MENTION_RE.finditer(notes_blob):
+                    raw_ref = m.group(1).strip()
+                    if not raw_ref or ".." in raw_ref or raw_ref.startswith("/"):
+                        continue
+                    rel_candidates = [root / raw_ref]
+                    parts = pathlib.Path(raw_ref).parts
+                    if len(parts) > 1 and parts[0].lower() == root.name.lower():
+                        rel_candidates.append(root / pathlib.Path(*parts[1:]))
+                    rel_candidates.append(root / pathlib.Path(raw_ref).name)
+                    for cand in rel_candidates:
+                        hit = _safe_md_file(cand)
+                        if hit is not None:
+                            if hit[0].name.lower().startswith("brief_"):
+                                note_brief_hits.append(hit)
+                            else:
+                                note_report_hits.append(hit)
+                            break
+                break
+    except OSError:
+        pass
+
+    if note_report_hits:
+        note_report_hits.sort(key=lambda item: (item[1].st_mtime_ns, item[0].name), reverse=True)
+        return "report", note_report_hits[0][0], note_report_hits[0][1]
+
+    # 2. Generic report files in <board_dir> and <board_dir>/reports/
+    report_hits: dict[str, tuple[pathlib.Path, os.stat_result]] = {}
+    brief_hits: dict[str, tuple[pathlib.Path, os.stat_result]] = {}
+
+    def _collect(bucket: dict[str, tuple[pathlib.Path, os.stat_result]], cand: pathlib.Path) -> None:
+        hit = _safe_md_file(cand)
+        if hit is None:
+            return
+        key = str(hit[0])
+        prev = bucket.get(key)
+        if prev is None or hit[1].st_mtime_ns > prev[1].st_mtime_ns:
+            bucket[key] = hit
+
+    if root.is_dir():
+        try:
+            for entry in root.iterdir():
+                nl = entry.name.lower()
+                if not nl.endswith(".md"):
+                    continue
+                stem = nl[:-3]
+                if _stem_matches_task_id(stem, "report_", id_lower) or _stem_matches_task_id(stem, "out_", id_lower):
+                    _collect(report_hits, entry)
+                elif _stem_matches_task_id(stem, "brief_", id_lower):
+                    _collect(brief_hits, entry)
+        except OSError:
+            pass
+
+    reports_dir = root / "reports"
+    if reports_dir.is_dir():
+        try:
+            for entry in reports_dir.iterdir():
+                nl = entry.name.lower()
+                if not nl.endswith(".md"):
+                    continue
+                stem = nl[:-3]
+                if (
+                    _stem_matches_task_id(stem, "", id_lower)
+                    or _stem_matches_task_id(stem, "report_", id_lower)
+                    or _stem_matches_task_id(stem, "out_", id_lower)
+                ):
+                    _collect(report_hits, entry)
+        except OSError:
+            pass
+
+    if report_hits:
+        best = max(report_hits.values(), key=lambda item: (item[1].st_mtime_ns, item[0].name))
+        return "report", best[0], best[1]
+
+    # 3. Fallback to brief_<id_lower>*.md (or notes-referenced brief / briefs/<id>*.md)
+    for hit in note_brief_hits:
+        brief_hits[str(hit[0])] = hit
+    briefs_dir = root / "briefs"
+    if briefs_dir.is_dir():
+        try:
+            for entry in briefs_dir.iterdir():
+                nl = entry.name.lower()
+                if not nl.endswith(".md"):
+                    continue
+                stem = nl[:-3]
+                if _stem_matches_task_id(stem, "", id_lower) or _stem_matches_task_id(stem, "brief_", id_lower):
+                    _collect(brief_hits, entry)
+        except OSError:
+            pass
+
+    if brief_hits:
+        best = max(brief_hits.values(), key=lambda item: (item[1].st_mtime_ns, item[0].name))
+        return "brief", best[0], best[1]
+
+    return None, None, None
+
+
+def query_task_report(board_path: pathlib.Path, task_id: str) -> tuple[int, dict]:
+    if not task_id or not TASK_ID_RE.match(task_id) or ".." in task_id or task_id in (".", ".."):
+        return 400, {"ok": False, "error": "invalid_id"}
+
+    kind, target_path, st = _discover_task_report(board_path, task_id)
+    if target_path is None or st is None:
+        return 200, {
+            "ok": True,
+            "id": task_id,
+            "kind": None,
+            "filename": None,
+            "size_bytes": 0,
+            "truncated": False,
+            "markdown": "",
+            "updated_at": datetime.datetime.now().strftime("%H:%M:%S"),
+        }
+
+    try:
+        with target_path.open("rb") as fh:
+            raw = fh.read(MAX_REPORT_BYTES + 1)
+    except OSError as exc:
+        return 500, {"ok": False, "error": str(exc)}
+
+    truncated = len(raw) > MAX_REPORT_BYTES
+    if truncated:
+        raw = raw[:MAX_REPORT_BYTES]
+    markdown_text = raw.decode("utf-8", errors="replace")
+
+    return 200, {
+        "ok": True,
+        "id": task_id,
+        "kind": kind,
+        "filename": target_path.name,
+        "size_bytes": st.st_size,
+        "truncated": truncated,
+        "markdown": markdown_text,
+        "updated_at": datetime.datetime.fromtimestamp(st.st_mtime).strftime("%H:%M:%S"),
     }
 
 
@@ -498,6 +684,13 @@ class CosmicBoardHandler(http.server.BaseHTTPRequestHandler):
             except ValueError:
                 tail_n = DEFAULT_TAIL_LINES
             status, payload = query_task_logs(hub.board_path.parent, task_id, file_name=file_name, tail=tail_n)
+            self._send_json(status, payload)
+            return
+
+        if path == "/api/report":
+            qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+            task_id = (qs.get("id") or [""])[0].strip()
+            status, payload = query_task_report(hub.board_path, task_id)
             self._send_json(status, payload)
             return
 

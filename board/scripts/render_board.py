@@ -24,6 +24,7 @@ LIVE_END_MARKER = "/*__COSMOS_LIVE_MODE_END__*/"
 
 ACTIVE_PREFIXES = (
     "RUNNING",
+    "RESCUE",
     "VERIFYING",
     "REVIEWING",
     "MERGING",
@@ -47,19 +48,29 @@ DEP_TOKEN_RE = re.compile(rf"\b({WORKER_ID_RE})\b")
 
 # Generic, 100% open-source-safe concise label heuristics (ordered by specificity; zero private brand names)
 LABEL_HEURISTICS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"absorp|manual.?archive|black.?hole.*anim|归档.*黑洞|吸入黑洞", re.I), "黑洞吸入"),
-    (re.compile(r"copy\s*truth|copywriting|copy\s+audit|landing\s+copy|文案", re.I), "文案校对"),
-    (re.compile(r"punctuat|zh.?punc|标点", re.I), "标点恢复"),
-    (re.compile(r"home.?discover|discovery\s+section|discover\s+feed|发现页|推荐流", re.I), "发现页模块"),
+    (re.compile(r"markdown\s+report|report\s+viewer|/api/report|codex\s+rescue|cross-model\s+rescue|报告救援", re.I), "报告救援"),
+    (re.compile(r"terminal\s+log|/api/logs|log\s+viewer|弹窗日志", re.I), "弹窗日志"),
+    (re.compile(r"concurrenc|parallel.*cap|worker.*cap|并发上限", re.I), "并发上限"),
+    (re.compile(r"absorp|manual.?archive|black.?hole.*anim|归档.*黑洞|吸入黑洞|黑洞动效", re.I), "黑洞动效"),
     (re.compile(r"auto.?ota|remote.?install|ota.*qr|testflight.?free|装机|扫码", re.I), "远程装机"),
+    (re.compile(r"onboarding|pre-?download|preload|引导预载", re.I), "引导预载"),
+    (re.compile(r"\br2\b|bucket|upload.*model|model.*cdn|model.*host|模型托管", re.I), "模型托管"),
+    (re.compile(r"multilang|pan-?european|ja,\s*ko|多语.*标点", re.I), "多语标点"),
+    (re.compile(r"coreml.*punctuat|zh.?punc|chinese\s+punctuat|ct-punc|中文标点", re.I), "中文标点"),
+    (re.compile(r"punctuat|标点", re.I), "标点恢复"),
+    (re.compile(r"3d.*layer|explode|multi-layer|分层", re.I), "3D 分层"),
+    (re.compile(r"3d.*stamp|postage\s+stamp.*card|stamp\s+card|3d.*card|3d邮票", re.I), "3D 邮票"),
+    (re.compile(r"vintage\s+stamp|curation\s+gallery|stamp.*gallery|古票画廊", re.I), "古票画廊"),
+    (re.compile(r"3d.*showcase|rotatable|展台", re.I), "3D 展台"),
+    (re.compile(r"profile\s+readme|github\s+profile|主页简介", re.I), "主页简介"),
+    (re.compile(r"home.?discover|discovery\s+section|discover\s+feed|发现页|首页发现|推荐流", re.I), "首页发现"),
+    (re.compile(r"copy\s*truth|copywriting|copy\s+audit|landing\s+copy|文案", re.I), "文案校对"),
     (re.compile(r"internal\s+test|testing\s+hub|内测", re.I), "内测入口"),
     (re.compile(r"open-source|publish.*github|package.*publish|开源", re.I), "开源发布"),
     (re.compile(r"webgl|shader|cosmos|black.?hole|starfield|宇宙|黑洞", re.I), "WebGL 星域"),
     (re.compile(r"\bsse\b|zero-reload|live\s+(?:server|hub)|本地服务器", re.I), "实时服务"),
     (re.compile(r"queued|queue_board|排队", re.I), "排队调度"),
     (re.compile(r"rebase|conflict|merge|合流", re.I), "分支合流"),
-    (re.compile(r"3d.*layer|explode|multi-layer|分层", re.I), "3D 分层"),
-    (re.compile(r"3d.*showcase|rotatable|展台", re.I), "3D 展台"),
     (re.compile(r"copyright|license|librar|版权|开源调研", re.I), "开源调研"),
     (re.compile(r"app\s+language|interface\s+language|language\s+setting|locale|i18n|界面语言", re.I), "界面语言"),
     (re.compile(r"tablet|portrait|responsive|layout|适配", re.I), "界面适配"),
@@ -84,15 +95,22 @@ LABEL_HEURISTICS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"kqueue|timeout\s+reaper|process.?group|进程", re.I), "进程守护"),
     (re.compile(r"accessibility|contrast|glassmorphism|主题|样式", re.I), "视觉体验"),
     (re.compile(r"push\s+notif|payload|推送", re.I), "消息推送"),
-    (re.compile(r"ci\b|lint|bootstrap|脚手架", re.I), "工程基建"),
+    (re.compile(r"\bci\b|lint|bootstrap|脚手架", re.I), "工程基建"),
     (re.compile(r"research|audit|调研|审计", re.I), "技术调研"),
 ]
 
 _STOP_WORDS = {
     "fix", "add", "update", "upgrade", "build", "research", "audit",
     "refactor", "implement", "create", "persist", "redesign", "fetch",
-    "resolve", "package", "publish", "the", "for", "and", "with",
-    "free", "new", "to", "in", "of", "on", "a", "page", "not", "copy",
+    "resolve", "package", "publish", "bump", "lightweight", "simple",
+    "basic", "fast", "quick", "small", "auto", "silent", "trigger",
+    "evaluate", "integrate", "support", "enable", "disable", "improve",
+    "enhance", "clean", "cleanup", "sync", "verify", "check", "make",
+    "use", "set", "get", "allow", "ensure", "move", "show", "hide",
+    "via", "into", "from", "by", "as", "at", "or", "all", "up", "out",
+    "over", "only", "full", "live", "real", "more", "most", "best",
+    "generic", "custom", "the", "for", "and", "with", "free", "new",
+    "to", "in", "of", "on", "a", "page", "not", "copy", "inside",
 }
 
 
@@ -116,10 +134,13 @@ def auto_short_label(job_id: str, task: str, target: str, project: str = "") -> 
 def classify_status(raw_status: str) -> tuple[str, str, str]:
     """Return (group, badge_label, time_str)."""
     s = raw_status.strip()
-    m_code = re.match(r"^([A-Za-z0-9_-]+)", s)
-    code = (m_code.group(1) if m_code else s).upper()
     m_time = re.findall(r"\((\d{2}:\d{2})\)", s)
     time_str = m_time[-1] if m_time else ""
+    m_rescue = re.match(r"^RESCUE\(([A-Za-z0-9._-]+)\)", s, re.IGNORECASE)
+    if m_rescue:
+        return ("active", f"RESCUE({m_rescue.group(1).lower()})", time_str)
+    m_code = re.match(r"^([A-Za-z0-9_-]+)", s)
+    code = (m_code.group(1) if m_code else s).upper()
     if any(code.startswith(p) for p in BLOCKED_PREFIXES):
         return ("blocked", code, time_str)
     if any(code.startswith(p) for p in ACTIVE_PREFIXES):
@@ -585,6 +606,7 @@ def build_board_state(
             else:
                 task_state = "ready_archive" if r["id"] in default_ready_ids else "archived"
 
+        is_rescue = str(r["badge"] or "").upper().startswith("RESCUE")
         tasks.append(
             {
                 "id": r["id"],
@@ -595,6 +617,7 @@ def build_board_state(
                 "statusRaw": r["status_raw"],
                 "group": group,
                 "state": task_state,
+                "isRescue": is_rescue,
                 "archived": task_state == "archived",
                 "readyArchive": task_state == "ready_archive",
                 "badge": "ARCHIVED" if task_state == "archived" else ("DONE" if task_state == "ready_archive" else r["badge"]),

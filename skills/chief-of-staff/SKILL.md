@@ -28,6 +28,7 @@ Configure CLI engines and models in your pipeline scripts according to your avai
 | **Daily Workhorse** | `codex` (`gpt-5.4`) or `agy` | Feature edits, bug fixes, read-only audits, rebase conflict resolution |
 | **Deep Architecture / Copy** | `claude` (`claude-opus-4-6`) or `agy` | Complex concurrency/perf profiling, multi-file redesign, bilingual copywriting |
 | **Fast Secondary / Review** | `opencode run -m <provider/model>` (`--review-deepseek`) | Optional read-only diff review or lightweight helper tasks (skips cleanly on quota limit) |
+| **Auto Cross-Model Rescue** | `--fallback-engine <cli>` (`COSMOS_FALLBACK_ENGINE`) | Optional automatic escalation to a different model/CLI on failure, timeout, or exhausted verify fixes (`RESCUE(<cli>)` on board) |
 | **Hard Blocker Rescue** | Escalated high-reasoning model | Reserved for genuinely stuck blockers after primary workers fail |
 
 ## 3. Parallel Worktrees & Serialized Auto-Merge
@@ -67,11 +68,12 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
      --board "$SCRATCH/BOARD.md" --html "$OUTPUT_DIR/board.html" \
      < /dev/null > "$SCRATCH/watch_board.log" 2>&1 &
    ```
-3. **Zero-Reload Local Live Server (`serve_board.py`) & 4-State Manual-Archive Black Hole Flow**: Run the stdlib-only HTTP + SSE server (`http://127.0.0.1:4177` by default), which streams live state over `/events` (`/api/state`, `/health`, `POST /api/archive`, `POST /api/unarchive`) and updates planets, the Gargantua Black Hole count, and the release QR beacon in place with zero page reload:
+3. **Zero-Reload Local Live Server (`serve_board.py`) & 4-State Manual-Archive Black Hole Flow**: Run the stdlib-only HTTP + SSE server (`http://127.0.0.1:4177` by default), which streams live state over `/events` (`/api/state`, `/api/logs`, `/api/report`, `/health`, `POST /api/archive`, `POST /api/unarchive`) and updates planets, the Gargantua Black Hole count, and the release QR beacon in place with zero page reload:
    ```bash
    python3 "$BOARD_SCRIPTS/serve_board.py" --board "$SCRATCH/BOARD.md" --port 4177
    ```
-   - **4-State Lifecycle (`QUEUED` -> `RUNNING` -> `DONE / Ready to Archive` -> `ARCHIVED / Black Hole`)**: Completed `DONE` workers stay visibly orbiting as emerald-gold ready-to-archive worlds until you explicitly click **Archive** (or bulk **Archive All**), persisting archived IDs atomically into companion `board_archived.json` (zero conflict with `BOARD.md`) and playing the 2.1s WebGL gravitational Black Hole absorption animation.
+   - **Planet Modal Report & Live Logs**: Clicking any planet opens a dual-tab inspector — completed/ready-to-archive planets render their Markdown report via `GET /api/report?id=<ID>` (XSS-safe tables/code/copy raw `.md`, falling back to `brief_*.md`), while active/queued/rescue planets default to on-demand 16 KB tail logs via `GET /api/logs`.
+   - **4-State Lifecycle (`QUEUED` -> `RUNNING` / `RESCUE(...)` -> `DONE / Ready to Archive` -> `ARCHIVED / Black Hole`)**: Completed `DONE` workers stay visibly orbiting as emerald-gold ready-to-archive worlds until you explicitly click **Archive** (or bulk **Archive All**), persisting archived IDs atomically into companion `board_archived.json` (zero conflict with `BOARD.md`) and playing the 2.1s WebGL gravitational Black Hole absorption animation.
    - **Low-Power Thermal Engine**: Deep-space FBM nebula bakes once per resize into a cached WebGL FBO texture; idle runs at 18fps (0fps when hidden/unfocused > 8s, or 0% GPU idle in static power-save mode with automatic 60fps bursts on absorption/drag/SSE).
 4. **Register Queued Workers (`queue_board.py`)**: Use the file-locked CLI to enqueue `QUEUED (HH:MM)` workers with predecessor hints (`after Wxx` / `queued behind Wxx` / `等待 Wxx`), which render as amber proto-planets chained behind their predecessors with dashed golden trajectories toward the Golden Milestone planet:
    ```bash

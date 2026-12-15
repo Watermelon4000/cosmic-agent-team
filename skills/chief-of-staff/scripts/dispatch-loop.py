@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -295,13 +296,20 @@ def run_codex_worker(
     log_file: pathlib.Path,
     timeout: int,
     resume_id: str = "",
+    add_dirs: list[str] | None = None,
 ) -> tuple[int, str, str, str]:
+    extra_dirs: list[str] = []
+    for d in add_dirs or []:
+        if d:
+            extra_dirs.extend(["--add-dir", d])
+
     if resume_id:
         cmd = [
             "codex",
             "exec",
             "--sandbox",
             "workspace-write",
+            *extra_dirs,
             "resume",
             "--disable",
             "apps",
@@ -336,6 +344,7 @@ def run_codex_worker(
             "hooks",
             "-C",
             str(cwd),
+            *extra_dirs,
             "-c",
             'approval_policy="never"',
             "-c",
@@ -423,63 +432,183 @@ def run_claude_worker(
     return rc, sess_id, reason, response
 
 
-def run_worker_with_timeout_resume(args, prompt: str, tag: str, session_id: str) -> tuple[int, str, str]:
+FALLBACK_DEFAULT_MODELS = {
+    "codex": "gpt-5.4",
+    "claude": "claude-sonnet-4-6",
+    "agy": "gemini-2.5-pro",
+    "opencode": "opencode/deepseek-reasoner",
+}
+
+
+def resolve_fallback_config(args) -> tuple[str, str, str]:
+    """Resolve (fallback_engine, fallback_model, fallback_effort) for opt-in cross-model rescue."""
+    if getattr(args, "no_fallback", False) or getattr(args, "max_rescue_attempts", 1) <= 0:
+        return "", "", ""
+    fb_engine = (getattr(args, "fallback_engine", "") or "").strip()
+    if not fb_engine or fb_engine == args.engine:
+        return "", "", ""
+    fb_model = (
+        (getattr(args, "fallback_model", "") or "").strip()
+        or os.environ.get("COSMOS_FALLBACK_MODEL", "").strip()
+        or FALLBACK_DEFAULT_MODELS.get(fb_engine, "")
+    )
+    fb_effort = (getattr(args, "fallback_effort", "") or "high").strip()
+    return fb_engine, fb_model, fb_effort
+
+
+def tail_text(text: str, max_lines: int = 80) -> str:
+    lines = [ln for ln in (text or "").splitlines()]
+    return "\n".join(lines[-max_lines:])
+
+
+def collect_git_context(cwd: pathlib.Path) -> str:
+    """Safely capture `git status --short` and `git diff --stat` when cwd is inside a git repo."""
+    parts: list[str] = []
+    for label, git_args in (
+        ("git status --short", ["git", "-C", str(cwd), "status", "--short"]),
+        ("git diff --stat", ["git", "-C", str(cwd), "diff", "--stat"]),
+    ):
+        try:
+            proc = subprocess.run(
+                git_args,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                parts.append(f"### {label}\n```\n{tail_text(proc.stdout.strip(), 50)}\n```")
+        except Exception:
+            continue
+    return "\n\n".join(parts)
+
+
+def build_rescue_prompt(
+    original_brief: str,
+    stage: str,
+    failure_tail: str,
+    git_context: str,
+    primary_engine: str,
+    primary_model: str,
+) -> str:
+    sections = [
+        "# Cross-Model Rescue Assignment",
+        (
+            f"The primary worker (`{primary_engine}` / `{primary_model}`) failed at stage **`{stage}`** "
+            "and escalated this task to you for forensic rescue."
+        ),
+        "Inspect what the previous model already modified or left behind in the workspace, diagnose and fix the root cause cleanly, and satisfy all brief requirements below (do not commit or push unless explicitly instructed by the brief).",
+        "## Failure Log Tail (Last 80 Lines)",
+        f"```\n{tail_text(failure_tail, 80) or '(no error output captured)'}\n```",
+    ]
+    if git_context:
+        sections.append("## Workspace Git State\n" + git_context)
+    sections.append("## Original Task Brief\n" + original_brief)
+    return "\n\n".join(sections)
+
+
+def run_single_engine_turn(
+    engine: str,
+    model: str,
+    effort: str,
+    cwd: pathlib.Path,
+    prompt: str,
+    out_dir: pathlib.Path,
+    job_id: str,
+    suffix: str,
+    timeout: int,
+    add_dirs: list[str],
+    resume_id: str = "",
+) -> tuple[int, str, str, str, pathlib.Path]:
+    if engine == "agy":
+        err_log = out_dir / f"{job_id}_{suffix}.err.log"
+        rc, sid, reason, resp = run_agy(
+            cwd=cwd,
+            model=model,
+            effort=effort,
+            prompt=prompt,
+            out_json=out_dir / f"{job_id}_{suffix}.json",
+            err_log=err_log,
+            timeout=timeout,
+            add_dirs=add_dirs,
+            resume_id=resume_id,
+        )
+        return rc, sid, reason, resp, err_log
+    if engine == "codex":
+        log_file = out_dir / f"{job_id}_{suffix}.log"
+        rc, sid, reason, resp = run_codex_worker(
+            cwd=cwd,
+            model=model,
+            effort=effort or "high",
+            prompt=prompt,
+            out_md=out_dir / f"{job_id}_{suffix}.md",
+            log_file=log_file,
+            timeout=timeout,
+            resume_id=resume_id,
+            add_dirs=add_dirs,
+        )
+        return rc, sid, reason, resp, log_file
+    if engine == "claude":
+        err_log = out_dir / f"{job_id}_{suffix}.err.log"
+        rc, sid, reason, resp = run_claude_worker(
+            cwd=cwd,
+            model=model,
+            prompt=prompt,
+            out_json=out_dir / f"{job_id}_{suffix}.json",
+            err_log=err_log,
+            timeout=timeout,
+            add_dirs=add_dirs,
+            resume_id=resume_id,
+        )
+        return rc, sid, reason, resp, err_log
+    log_file = out_dir / f"{job_id}_{suffix}.log"
+    rc, sid, reason, resp = run_opencode_worker(
+        cwd=cwd,
+        model=model,
+        prompt=prompt,
+        out_md=out_dir / f"{job_id}_{suffix}.md",
+        log_file=log_file,
+        timeout=timeout,
+        resume_id=resume_id,
+    )
+    return rc, sid, reason, resp, log_file
+
+
+def run_worker_with_timeout_resume(args, prompt: str, tag: str, session_id: str) -> tuple[int, str, str, str, str]:
     out_dir = pathlib.Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     cwd = pathlib.Path(args.cwd)
     board = pathlib.Path(args.board)
     curr_prompt = prompt
     curr_sid = session_id
+    last_reason = ""
+    last_log_tail = ""
 
     for attempt in range(args.max_timeout_resumes + 1):
         suffix = f"{tag}_t{attempt}"
-        if args.engine == "agy":
-            rc, curr_sid, reason, resp = run_agy(
-                cwd=cwd,
-                model=args.model,
-                effort=args.effort or "",
-                prompt=curr_prompt,
-                out_json=out_dir / f"{args.job_id}_{suffix}.json",
-                err_log=out_dir / f"{args.job_id}_{suffix}.err.log",
-                timeout=args.timeout,
-                add_dirs=args.add_dir,
-                resume_id=curr_sid,
-            )
-        elif args.engine == "codex":
-            rc, curr_sid, reason, resp = run_codex_worker(
-                cwd=cwd,
-                model=args.model,
-                effort=args.effort or "high",
-                prompt=curr_prompt,
-                out_md=out_dir / f"{args.job_id}_{suffix}.md",
-                log_file=out_dir / f"{args.job_id}_{suffix}.log",
-                timeout=args.timeout,
-                resume_id=curr_sid,
-            )
-        elif args.engine == "claude":
-            rc, curr_sid, reason, resp = run_claude_worker(
-                cwd=cwd,
-                model=args.model,
-                prompt=curr_prompt,
-                out_json=out_dir / f"{args.job_id}_{suffix}.json",
-                err_log=out_dir / f"{args.job_id}_{suffix}.err.log",
-                timeout=args.timeout,
-                add_dirs=args.add_dir,
-                resume_id=curr_sid,
-            )
-        else:
-            rc, curr_sid, reason, resp = run_opencode_worker(
-                cwd=cwd,
-                model=args.model,
-                prompt=curr_prompt,
-                out_md=out_dir / f"{args.job_id}_{suffix}.md",
-                log_file=out_dir / f"{args.job_id}_{suffix}.log",
-                timeout=args.timeout,
-                resume_id=curr_sid,
-            )
+        rc, curr_sid, reason, resp, log_path = run_single_engine_turn(
+            engine=args.engine,
+            model=args.model,
+            effort=args.effort or "",
+            cwd=cwd,
+            prompt=curr_prompt,
+            out_dir=out_dir,
+            job_id=args.job_id,
+            suffix=suffix,
+            timeout=args.timeout,
+            add_dirs=args.add_dir,
+            resume_id=curr_sid,
+        )
+        last_reason = reason
+        try:
+            raw_err = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+        except OSError:
+            raw_err = ""
+        last_log_tail = tail_text(f"{raw_err}\n{resp}".strip(), 80)
 
         if rc == 0:
-            return 0, curr_sid, resp
+            return 0, curr_sid, resp, reason, last_log_tail
         is_timeout = rc in (3, 124) or reason == "print_timeout"
         if is_timeout and curr_sid and attempt < args.max_timeout_resumes:
             update_board(
@@ -496,8 +625,8 @@ def run_worker_with_timeout_resume(args, prompt: str, tag: str, session_id: str)
                 "using your warm context, finish all remaining edits cleanly, and return a concise summary."
             )
             continue
-        return rc, curr_sid, resp
-    return 1, curr_sid, ""
+        return rc, curr_sid, resp, reason, last_log_tail
+    return 1, curr_sid, "", last_reason, last_log_tail
 
 
 def run_shell(cmd: str, cwd: pathlib.Path, log_file: pathlib.Path, timeout: int = 600) -> tuple[int, str]:
@@ -624,11 +753,25 @@ def main() -> int:
     ap.add_argument("--brief", required=True, help="Path to markdown brief file")
     ap.add_argument("--out-dir", required=True, help="Directory for worker logs and JSON outputs")
     ap.add_argument("--resume-id", default="", help="Optional existing conversation/session ID to resume")
-    ap.add_argument("--add-dir", action="append", default=[], help="Extra --add-dir passed to agy/claude")
+    ap.add_argument("--add-dir", action="append", default=[], help="Extra --add-dir passed to agy/codex/claude")
     ap.add_argument("--timeout", type=int, default=420, help="Per-turn timeout in seconds (default: 420)")
     ap.add_argument("--max-timeout-resumes", type=int, default=2, help="Auto-resume attempts on timeout (default: 2)")
     ap.add_argument("--verify-cmd", default="", help="Shell verification command run after worker finishes")
     ap.add_argument("--max-verify-fixes", type=int, default=2, help="Auto-fix rounds on verify failure (default: 2)")
+    ap.add_argument(
+        "--fallback-engine",
+        choices=["", "codex", "agy", "opencode", "claude"],
+        default=os.environ.get("COSMOS_FALLBACK_ENGINE", ""),
+        help="Optional cross-model rescue CLI engine on failure (or set COSMOS_FALLBACK_ENGINE)",
+    )
+    ap.add_argument(
+        "--fallback-model",
+        default="",
+        help="Optional rescue model ID (or set COSMOS_FALLBACK_MODEL)",
+    )
+    ap.add_argument("--fallback-effort", default="high", help="Reasoning effort for rescue worker (default: high)")
+    ap.add_argument("--no-fallback", action="store_true", help="Disable cross-model rescue escalation")
+    ap.add_argument("--max-rescue-attempts", type=int, default=1, help="Max cross-model rescue attempts (default: 1)")
     ap.add_argument("--review-codex", action="store_true", help="Enable optional Codex read-only diff review")
     ap.add_argument("--review-deepseek", action="store_true", help="Enable optional OpenCode read-only diff review")
     ap.add_argument("--review-model", default="", help="Model override for optional diff reviewer")
@@ -658,25 +801,124 @@ def main() -> int:
 
     board_sync("RUNNING", "Started detached self-healing worker", init_meta=True)
 
-    rc, sid, _ = run_worker_with_timeout_resume(args, prompt, "main", args.resume_id)
-    if rc != 0:
-        board_sync(f"BLOCKED_NEEDS_HUMAN(rc={rc})", f"Worker failed (sid={sid[:8]})")
-        return rc
+    rescued_note = ""
+    rescue_used = False
 
-    def verify_loop(round_prefix: str) -> bool:
+    def attempt_cross_model_rescue(stage: str, failure_tail: str, primary_summary: str) -> tuple[bool, str, str]:
+        nonlocal sid, rescued_note, rescue_used
+        if rescue_used:
+            return False, sid, primary_summary
+        fb_engine, fb_model, fb_effort = resolve_fallback_config(args)
+        if not fb_engine:
+            return False, sid, primary_summary
+        if shutil.which(fb_engine) is None:
+            skip_msg = f"Cross-model rescue skipped: fallback CLI '{fb_engine}' not found on PATH"
+            (out_dir / f"{args.job_id}_rescue_skipped.log").write_text(skip_msg + "\n", encoding="utf-8")
+            print(f"[{args.job_id}] {skip_msg}", file=sys.stderr, flush=True)
+            return False, sid, f"{primary_summary} ({skip_msg})"
+
+        rescue_used = True
+        curr_tail = failure_tail
+        rescue_sid = ""
+        last_rescue_log_name = ""
+
+        for r_attempt in range(1, args.max_rescue_attempts + 1):
+            board_sync(
+                f"RESCUE({fb_engine})",
+                f"Auto-escalated after {stage} ({args.engine}/{args.model}) -> {fb_engine}/{fb_model} (#{r_attempt})",
+            )
+            git_ctx = collect_git_context(cwd)
+            rescue_prompt = build_rescue_prompt(
+                original_brief=prompt,
+                stage=stage,
+                failure_tail=curr_tail,
+                git_context=git_ctx,
+                primary_engine=args.engine,
+                primary_model=args.model,
+            )
+            r_rc, rescue_sid, _r_reason, r_resp, r_log_path = run_single_engine_turn(
+                engine=fb_engine,
+                model=fb_model,
+                effort=fb_effort,
+                cwd=cwd,
+                prompt=rescue_prompt,
+                out_dir=out_dir,
+                job_id=args.job_id,
+                suffix=f"rescue_{r_attempt}",
+                timeout=args.timeout,
+                add_dirs=args.add_dir,
+                resume_id="",
+            )
+            last_rescue_log_name = r_log_path.name
+            if r_rc == 0:
+                if args.verify_cmd:
+                    board_sync("VERIFYING", f"Verifying rescue by {fb_engine}/{fb_model} (#{r_attempt})")
+                    v_log = out_dir / f"{args.job_id}_rescue_{r_attempt}_verify.log"
+                    vrc, vout = run_shell(args.verify_cmd, cwd, v_log)
+                    if vrc == 0:
+                        sid = rescue_sid or sid
+                        rescued_note = f"Rescued by {fb_engine}/{fb_model}"
+                        return True, sid, rescued_note
+                    last_rescue_log_name = v_log.name
+                    curr_tail = tail_text(vout, 80)
+                    continue
+                sid = rescue_sid or sid
+                rescued_note = f"Rescued by {fb_engine}/{fb_model}"
+                return True, sid, rescued_note
+
+            try:
+                r_raw = r_log_path.read_text(encoding="utf-8", errors="replace") if r_log_path.exists() else ""
+            except OSError:
+                r_raw = ""
+            curr_tail = tail_text(f"{r_raw}\n{r_resp}".strip(), 80)
+
+        return (
+            False,
+            rescue_sid or sid,
+            f"{primary_summary}; rescue {fb_engine}/{fb_model} also failed (see {last_rescue_log_name})",
+        )
+
+    rc, sid, _, main_reason, main_tail = run_worker_with_timeout_resume(args, prompt, "main", args.resume_id)
+    skip_initial_verify = False
+    if rc != 0:
+        is_timeout = rc in (3, 124) or main_reason == "print_timeout"
+        stage = "timeout" if is_timeout else "worker_error"
+        ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
+            stage=stage,
+            failure_tail=main_tail,
+            primary_summary=f"Worker failed rc={rc} (sid={sid[:8]})",
+        )
+        if not ok_rescue:
+            board_sync(f"BLOCKED_NEEDS_HUMAN(rc={rc})", rescue_detail)
+            return rc
+        skip_initial_verify = True
+
+    def verify_loop(round_prefix: str, allow_rescue: bool = True) -> bool:
         nonlocal sid
         if not args.verify_cmd:
             return True
+        last_vout = ""
         for v_attempt in range(args.max_verify_fixes + 1):
             board_sync("VERIFYING", f"Running verify ({round_prefix}#{v_attempt})")
             vrc, vout = run_shell(args.verify_cmd, cwd, out_dir / f"{args.job_id}_{round_prefix}_verify_{v_attempt}.log")
+            last_vout = vout
             if vrc == 0:
                 return True
             if v_attempt >= args.max_verify_fixes:
-                board_sync(
-                    "BLOCKED_NEEDS_HUMAN",
-                    f"Verify failed after {args.max_verify_fixes} auto-fixes ({round_prefix})",
-                )
+                if allow_rescue:
+                    ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
+                        stage="verify_failed",
+                        failure_tail=last_vout,
+                        primary_summary=f"Verify failed after {args.max_verify_fixes} auto-fixes ({round_prefix})",
+                    )
+                    if ok_rescue:
+                        return True
+                    board_sync("BLOCKED_NEEDS_HUMAN", rescue_detail)
+                else:
+                    board_sync(
+                        "BLOCKED_NEEDS_HUMAN",
+                        f"Verify failed after {args.max_verify_fixes} auto-fixes ({round_prefix})",
+                    )
                 return False
             err_lines = [ln for ln in vout.splitlines() if re.search(r"error:|BUILD FAILED|FAILED|fatal:", ln, re.I)]
             snippet = "\n".join((err_lines or vout.splitlines())[-60:])
@@ -688,13 +930,23 @@ def main() -> int:
                 "The verification command failed with these errors. Fix ONLY these errors minimally in your Owned Paths "
                 "(do not commit or push) and return a concise summary:\n\n" + snippet
             )
-            frc, sid, _ = run_worker_with_timeout_resume(args, fix_prompt, f"{round_prefix}_bfix{v_attempt}", sid)
+            frc, sid, _, _freason, ftail = run_worker_with_timeout_resume(args, fix_prompt, f"{round_prefix}_bfix{v_attempt}", sid)
             if frc != 0:
-                board_sync("BLOCKED_NEEDS_HUMAN", f"Auto-fix worker failed (rc={frc})")
+                if allow_rescue:
+                    ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
+                        stage="verify_failed",
+                        failure_tail=f"{last_vout}\n\n[auto-fix worker rc={frc}]\n{ftail}",
+                        primary_summary=f"Auto-fix worker failed (rc={frc})",
+                    )
+                    if ok_rescue:
+                        return True
+                    board_sync("BLOCKED_NEEDS_HUMAN", rescue_detail)
+                else:
+                    board_sync("BLOCKED_NEEDS_HUMAN", f"Auto-fix worker failed (rc={frc})")
                 return False
         return False
 
-    if not verify_loop("r0"):
+    if not skip_initial_verify and not verify_loop("r0", allow_rescue=True):
         return 1
 
     review_mode = "deepseek" if args.review_deepseek else ("codex" if args.review_codex else "")
@@ -736,23 +988,25 @@ def main() -> int:
                 "(ignore P2 nits unless trivial, do not commit or push), and return a brief summary:\n\n"
                 + rev_text
             )
-            frc, sid, _ = run_worker_with_timeout_resume(args, fix_prompt, f"rfix{r_round}", sid)
+            frc, sid, _, _, _ = run_worker_with_timeout_resume(args, fix_prompt, f"rfix{r_round}", sid)
             if frc != 0:
                 board_sync("BLOCKED_NEEDS_HUMAN", f"Review fix worker failed (rc={frc})")
                 return 2
-            if not verify_loop(f"r{r_round + 1}"):
+            if not verify_loop(f"r{r_round + 1}", allow_rescue=False):
                 return 2
 
+    rescue_prefix = f"{rescued_note} · " if rescued_note else ""
     if args.post_cmd:
         board_sync("FINALIZING", "Running post-cmd (commit/merge/preview)")
         prc, pout = run_shell(args.post_cmd, cwd, out_dir / f"{args.job_id}_post.log")
         if prc != 0:
-            board_sync("BLOCKED_NEEDS_HUMAN", f"post-cmd failed rc={prc} (see {args.job_id}_post.log)")
+            board_sync("BLOCKED_NEEDS_HUMAN", f"{rescue_prefix}post-cmd failed rc={prc} (see {args.job_id}_post.log)")
             return prc
         last_line = next((ln.strip() for ln in reversed(pout.splitlines()) if ln.strip()), "Completed")
-        board_sync("DONE", f"{last_line} (sid={sid[:8]})")
+        board_sync("DONE", f"{rescue_prefix}{last_line} (sid={sid[:8]})")
     else:
-        board_sync("DONE", f"Verified clean (sid={sid[:8]})")
+        done_note = f"{rescued_note} (sid={sid[:8]})" if rescued_note else f"Verified clean (sid={sid[:8]})"
+        board_sync("DONE", done_note)
     return 0
 
 

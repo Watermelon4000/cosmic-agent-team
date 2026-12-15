@@ -51,7 +51,7 @@ Never serialize independent coding tasks:
 - **Never duplicate heavy build caches per worktree**: Alternating multiple worktree paths against one shared Xcode `DerivedData` busts Swift's incremental cache on every path switch (causing full cold rebuilds + swap thrashing).
 - **Parallel workers edit code only**: Keep parallel workers fast (~0 build RAM/disk churn) by running only lightweight static/lint/JSON checks inside `--verify-cmd`.
 - **Single-path incremental verification**: Rebase/merge finished parallel branches and run **one** incremental build per merge wave on a **single fixed path** (`main` or one reusable fixed verify slot `$WORKTREE_ROOT/<repo>-verify`).
-- **Cap heavy concurrent workers (`<= 2`)** and link/clone large dependencies (`node_modules`, `.env*`) instead of deep-copying directories—unlinking any `node_modules` symlink before `git add`.
+- **Cap default concurrent CLI workers (`<= 5`)** (I/O-bound CLI workers can run up to 5 concurrently on Apple Silicon while heavy builds stay strictly serialized 1-at-a-time via lock and same-repo `main` merges stay serialized via lock/`kqueue`) and link/clone large dependencies (`node_modules`, `.env*`) instead of deep-copying directories—unlinking any `node_modules` symlink before `git add`.
 
 ## 4. Zero-Wakeup Execution & Cosmic Board (`board.html` / Live SSE)
 
@@ -67,10 +67,12 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
      --board "$SCRATCH/BOARD.md" --html "$OUTPUT_DIR/board.html" \
      < /dev/null > "$SCRATCH/watch_board.log" 2>&1 &
    ```
-3. **Zero-Reload Local Live Server (`serve_board.py`)**: Run the stdlib-only HTTP + SSE server (`http://127.0.0.1:4177` by default), which streams live state over `/events` (`/api/state`, `/health`) and updates planets, the Gargantua Black Hole count, and the release QR beacon in place with zero page reload:
+3. **Zero-Reload Local Live Server (`serve_board.py`) & 4-State Manual-Archive Black Hole Flow**: Run the stdlib-only HTTP + SSE server (`http://127.0.0.1:4177` by default), which streams live state over `/events` (`/api/state`, `/health`, `POST /api/archive`, `POST /api/unarchive`) and updates planets, the Gargantua Black Hole count, and the release QR beacon in place with zero page reload:
    ```bash
    python3 "$BOARD_SCRIPTS/serve_board.py" --board "$SCRATCH/BOARD.md" --port 4177
    ```
+   - **4-State Lifecycle (`QUEUED` -> `RUNNING` -> `DONE / Ready to Archive` -> `ARCHIVED / Black Hole`)**: Completed `DONE` workers stay visibly orbiting as emerald-gold ready-to-archive worlds until you explicitly click **Archive** (or bulk **Archive All**), persisting archived IDs atomically into companion `board_archived.json` (zero conflict with `BOARD.md`) and playing the 2.1s WebGL gravitational Black Hole absorption animation.
+   - **Low-Power Thermal Engine**: Deep-space FBM nebula bakes once per resize into a cached WebGL FBO texture; idle runs at 18fps (0fps when hidden/unfocused > 8s, or 0% GPU idle in static power-save mode with automatic 60fps bursts on absorption/drag/SSE).
 4. **Register Queued Workers (`queue_board.py`)**: Use the file-locked CLI to enqueue `QUEUED (HH:MM)` workers with predecessor hints (`after Wxx` / `queued behind Wxx` / `等待 Wxx`), which render as amber proto-planets chained behind their predecessors with dashed golden trajectories toward the Golden Milestone planet:
    ```bash
    python3 "$BOARD_SCRIPTS/queue_board.py" --board "$SCRATCH/BOARD.md" \
@@ -79,8 +81,9 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
 5. **No Polling Spam**: Rely on `dispatch-loop.py` auto-resume on timeout (`TIMEOUT_RESUME`) and build auto-fix (`FIXING_BUILD`), reporting cleanly at milestones or when asked for status.
 6. **Static HTML Export (`render_board.py`)**: Run `python3 "$BOARD_SCRIPTS/render_board.py" --board "$SCRATCH/BOARD.md" --html "$OUTPUT_DIR/board.html" --refresh-template` anytime to re-sort (`Blocked -> Active -> Waiting -> Done`) and export a standalone single-file `board.html`.
 
-### Pluggable Release / OTA QR Interface (`ota_latest.json` / `release_latest.json`)
+### Pluggable Release / OTA QR Interface & Optional Wave-End Release Hook (`ota_latest.json` / `release_latest.json`)
 
+- **Optional Wave-End Release Hook**: For mobile or preview-driven repos, you may chain a detached build/OTA packaging worker automatically at the end of a clean wave to build a signed test artifact, publish to your private staging/OTA host, and refresh `release_latest.json` (or `ota_latest.json`) so the Golden Milestone planet's QR updates live via SSE. Keep production deploys, store submissions, and remote database migrations strictly gated on explicit human approval.
 - `render_board.py` and `serve_board.py` auto-detect `ota_latest.json` or `release_latest.json` next to `BOARD.md` / `board.html` (or via `--ota <path>`).
 - Supported JSON fields:
   - `app_name` / `title`, `version`, `build`, `commit`, `size_mb`, `sha256` (or `sha256_prefix`)

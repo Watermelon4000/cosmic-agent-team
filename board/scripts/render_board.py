@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Sort BOARD.md (Blocked -> Active -> Waiting -> Done), parse dependencies & OTA/release JSON, and inject into board.html."""
+"""Sort BOARD.md (Blocked -> Active -> Waiting -> Done), manage companion board_archived.json,
+parse dependencies & OTA/release JSON, and inject into board.html."""
 
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ ACTIVE_PREFIXES = (
 )
 BLOCKED_PREFIXES = ("BLOCKED", "FAILED", "ERROR", "PARTIAL")
 WAITING_PREFIXES = ("WAITING", "QUEUED", "PENDING", "WAIT")
-DONE_PREFIXES = ("DONE", "COMPLETED", "MERGED", "SKIPPED")
+DONE_PREFIXES = ("DONE", "COMPLETED", "MERGED", "SKIPPED", "ARCHIVED")
 
 WORKER_ID_RE = r"(?:[A-Z]{1,3}-)?[A-Z]\d+(?:-[A-Za-z0-9]+)?"
 DEP_TRIGGER_RE = re.compile(
@@ -43,6 +44,73 @@ DEP_TRIGGER_RE = re.compile(
     re.IGNORECASE,
 )
 DEP_TOKEN_RE = re.compile(rf"\b({WORKER_ID_RE})\b")
+
+# Generic, 100% open-source-safe concise label heuristics (ordered by specificity; zero private brand names)
+LABEL_HEURISTICS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"absorp|manual.?archive|black.?hole.*anim|归档.*黑洞|吸入黑洞", re.I), "黑洞吸入"),
+    (re.compile(r"copy\s*truth|copywriting|copy\s+audit|landing\s+copy|文案", re.I), "文案校对"),
+    (re.compile(r"punctuat|zh.?punc|标点", re.I), "标点恢复"),
+    (re.compile(r"home.?discover|discovery\s+section|discover\s+feed|发现页|推荐流", re.I), "发现页模块"),
+    (re.compile(r"auto.?ota|remote.?install|ota.*qr|testflight.?free|装机|扫码", re.I), "远程装机"),
+    (re.compile(r"internal\s+test|testing\s+hub|内测", re.I), "内测入口"),
+    (re.compile(r"open-source|publish.*github|package.*publish|开源", re.I), "开源发布"),
+    (re.compile(r"webgl|shader|cosmos|black.?hole|starfield|宇宙|黑洞", re.I), "WebGL 星域"),
+    (re.compile(r"\bsse\b|zero-reload|live\s+(?:server|hub)|本地服务器", re.I), "实时服务"),
+    (re.compile(r"queued|queue_board|排队", re.I), "排队调度"),
+    (re.compile(r"rebase|conflict|merge|合流", re.I), "分支合流"),
+    (re.compile(r"3d.*layer|explode|multi-layer|分层", re.I), "3D 分层"),
+    (re.compile(r"3d.*showcase|rotatable|展台", re.I), "3D 展台"),
+    (re.compile(r"copyright|license|librar|版权|开源调研", re.I), "开源调研"),
+    (re.compile(r"app\s+language|interface\s+language|language\s+setting|locale|i18n|界面语言", re.I), "界面语言"),
+    (re.compile(r"tablet|portrait|responsive|layout|适配", re.I), "界面适配"),
+    (re.compile(r"player|playback|audio|播放", re.I), "播放优化"),
+    (re.compile(r"search|fts5|搜索", re.I), "搜索体验"),
+    (re.compile(r"chunker|segment|断句", re.I), "文本断句"),
+    (re.compile(r"ssd|ram\s+disk|swap|内存|写盘|护盘", re.I), "护盘优化"),
+    (re.compile(r"pitfall|/learn|skill|规范", re.I), "规范沉淀"),
+    (re.compile(r"dispatch|orchestr|调度", re.I), "调度引擎"),
+    (re.compile(r"ios-lock|xcodebuild|swift\s+package|spm\s+cache|build\s+(?:check|fix|verify|cache)|编译", re.I), "编译验证"),
+    (re.compile(r"paywall|subscription|订阅", re.I), "订阅优化"),
+    (re.compile(r"chapter|timestamp|章节", re.I), "章节解析"),
+    (re.compile(r"pinyin|拼音", re.I), "拼音渲染"),
+    (re.compile(r"transcri|转录", re.I), "转录性能"),
+    (re.compile(r"oauth|token\s+refresh|auth|鉴权", re.I), "鉴权修复"),
+    (re.compile(r"websocket|reconnect|backoff|重连", re.I), "断线重连"),
+    (re.compile(r"sqlite|wal|database|数据库", re.I), "存储并发"),
+    (re.compile(r"release\s+notes|changelog|发布说明", re.I), "发布说明"),
+    (re.compile(r"opentelemetry|trace|telemetry|链路", re.I), "链路追踪"),
+    (re.compile(r"rate.?limit|token\s+bucket|限流", re.I), "限流防护"),
+    (re.compile(r"etag|cdn|prefetch|缓存", re.I), "缓存加速"),
+    (re.compile(r"kqueue|timeout\s+reaper|process.?group|进程", re.I), "进程守护"),
+    (re.compile(r"accessibility|contrast|glassmorphism|主题|样式", re.I), "视觉体验"),
+    (re.compile(r"push\s+notif|payload|推送", re.I), "消息推送"),
+    (re.compile(r"ci\b|lint|bootstrap|脚手架", re.I), "工程基建"),
+    (re.compile(r"research|audit|调研|审计", re.I), "技术调研"),
+]
+
+_STOP_WORDS = {
+    "fix", "add", "update", "upgrade", "build", "research", "audit",
+    "refactor", "implement", "create", "persist", "redesign", "fetch",
+    "resolve", "package", "publish", "the", "for", "and", "with",
+    "free", "new", "to", "in", "of", "on", "a", "page", "not", "copy",
+}
+
+
+def auto_short_label(job_id: str, task: str, target: str, project: str = "") -> str:
+    raw = str(task or "").strip()
+    blob = f"{raw} {target or ''}"
+    for pat, zh in LABEL_HEURISTICS:
+        if pat.search(blob):
+            return zh
+    cjk = re.search(r"[\u4e00-\u9fa5]{2,6}", raw)
+    if cjk:
+        return cjk.group(0)
+    cleaned = re.sub(r"[^A-Za-z0-9\s.-]", " ", raw).strip()
+    tokens = [w for w in cleaned.split() if len(w) > 1 and w.lower() not in _STOP_WORDS]
+    if tokens:
+        picked = " ".join(tokens[:2])
+        return picked if len(picked) <= 13 else tokens[0][:12]
+    return project if (project and project != "General") else job_id
 
 
 def classify_status(raw_status: str) -> tuple[str, str, str]:
@@ -59,7 +127,7 @@ def classify_status(raw_status: str) -> tuple[str, str, str]:
     if any(code.startswith(p) for p in WAITING_PREFIXES):
         return ("waiting", code, time_str)
     if any(code.startswith(p) for p in DONE_PREFIXES):
-        return ("done", "DONE", time_str)
+        return ("done", "ARCHIVED" if code.startswith("ARCHIVED") else "DONE", time_str)
     return ("active", code or "ACTIVE", time_str)
 
 
@@ -130,6 +198,7 @@ def parse_board_rows(md_text: str) -> tuple[list[str], list[dict]]:
                 clean_target = strip_backticks(target)
                 clean_notes = strip_backticks(notes)
                 depends_on = extract_dependencies(job_id, clean_notes, clean_target, clean_task)
+                project = infer_project(job_id, clean_task, clean_target)
                 rows.append(
                     {
                         "id": job_id,
@@ -145,7 +214,8 @@ def parse_board_rows(md_text: str) -> tuple[list[str], list[dict]]:
                         "time": time_str,
                         "notes": clean_notes,
                         "notes_raw": notes,
-                        "project": infer_project(job_id, clean_task, clean_target),
+                        "project": project,
+                        "short_label": auto_short_label(job_id, clean_task, clean_target, project),
                         "dependsOn": depends_on,
                     }
                 )
@@ -159,6 +229,135 @@ def sort_rows(rows: list[dict]) -> list[dict]:
     indexed = list(enumerate(rows))
     indexed.sort(key=lambda pair: (order.get(pair[1]["group"], 1), pair[0]))
     return [r for _, r in indexed]
+
+
+# ---------------------------------------------------------------------------
+# Companion Archive Store (board_archived.json — never conflicts with BOARD.md)
+# ---------------------------------------------------------------------------
+def resolve_archive_path(board_path: pathlib.Path) -> pathlib.Path:
+    return board_path.parent / "board_archived.json"
+
+
+def _archive_lock_path(archive_path: pathlib.Path) -> pathlib.Path:
+    return archive_path.with_name(archive_path.name + ".lock")
+
+
+def load_archived_store(board_path: pathlib.Path) -> tuple[bool, list[str]]:
+    """Return (file_exists, ordered_unique_archived_ids)."""
+    archive_path = resolve_archive_path(board_path)
+    if not archive_path.is_file():
+        return False, []
+    try:
+        raw_text = archive_path.read_text(encoding="utf-8").strip()
+        if not raw_text:
+            return True, []
+        raw = json.loads(raw_text)
+        items = raw.get("archived", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+        out: list[str] = []
+        seen: set[str] = set()
+        for x in items:
+            s = str(x).strip()
+            if s and s not in seen:
+                seen.add(s)
+                out.append(s)
+        return True, out
+    except Exception:
+        return True, []
+
+
+def _done_recency_key(row: dict, idx: int) -> tuple[int, int]:
+    """Deterministic recency rank for DONE rows when board_archived.json does not exist yet."""
+    m = re.search(r"(\d+)(?!.*\d)", str(row.get("id", "")))
+    num = int(m.group(1)) if m else -1
+    return (num, idx)
+
+
+def compute_default_ready_ids(done_rows: list[dict], keep_recent: int = 2) -> set[str]:
+    """When board_archived.json is absent, keep the 2 most recent DONE nodes visible as ready_archive."""
+    eligible = [
+        (idx, r)
+        for idx, r in enumerate(done_rows)
+        if "ARCHIVED" not in str(r.get("status_raw", "")).upper()
+    ]
+    if not eligible:
+        return set()
+    ranked = sorted(eligible, key=lambda pair: _done_recency_key(pair[1], pair[0]))
+    return {r["id"] for _, r in ranked[-keep_recent:]}
+
+
+def mutate_archived_store(
+    board_path: pathlib.Path,
+    add_ids: list[str] | None = None,
+    remove_ids: list[str] | None = None,
+    all_ready: bool = False,
+) -> dict:
+    """Atomically update <dir>/board_archived.json under fcntl.flock."""
+    archive_path = resolve_archive_path(board_path)
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = _archive_lock_path(archive_path)
+
+    with open(lock_path, "w", encoding="utf-8") as lockf:
+        fcntl.flock(lockf, fcntl.LOCK_EX)
+        try:
+            exists, current_list = load_archived_store(board_path)
+            text = board_path.read_text(encoding="utf-8") if board_path.exists() else ""
+            _, rows = parse_board_rows(text)
+            done_rows = [r for r in rows if r["group"] == "done"]
+
+            if not exists:
+                # Seed baseline from default rule (all DONE except 2 most recent) so first click doesn't unarchive older history
+                default_ready = compute_default_ready_ids(done_rows, keep_recent=2)
+                current_list = [
+                    r["id"]
+                    for r in done_rows
+                    if (r["id"] not in default_ready) or ("ARCHIVED" in str(r.get("status_raw", "")).upper())
+                ]
+
+            current_set = set(current_list)
+            added: list[str] = []
+            removed: list[str] = []
+
+            if all_ready:
+                for r in done_rows:
+                    rid = r["id"]
+                    if rid not in current_set:
+                        current_list.append(rid)
+                        current_set.add(rid)
+                        added.append(rid)
+
+            for raw_id in add_ids or []:
+                rid = str(raw_id).strip()
+                if rid and rid not in current_set:
+                    current_list.append(rid)
+                    current_set.add(rid)
+                    added.append(rid)
+
+            remove_set = {str(x).strip() for x in (remove_ids or []) if str(x).strip()}
+            if remove_set:
+                new_list: list[str] = []
+                for rid in current_list:
+                    if rid in remove_set:
+                        removed.append(rid)
+                    else:
+                        new_list.append(rid)
+                current_list = new_list
+
+            payload_text = json.dumps({"archived": current_list}, ensure_ascii=False, indent=2) + "\n"
+            tmp = archive_path.with_name(f".{archive_path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
+            try:
+                tmp.write_text(payload_text, encoding="utf-8")
+                os.replace(tmp, archive_path)
+            finally:
+                tmp.unlink(missing_ok=True)
+
+            return {
+                "archived_ids": current_list,
+                "added": added,
+                "removed": removed,
+                "archive_path": str(archive_path),
+            }
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
 
 
 def get_git_head(repo_path: str) -> str:
@@ -298,7 +497,13 @@ def load_ota_payload(
     }
 
 
-def _compute_state_hash(tasks: list[dict], edges: list[dict], ota: dict | None, repos: dict[str, str], title: str) -> str:
+def _compute_state_hash(
+    tasks: list[dict],
+    edges: list[dict],
+    ota: dict | None,
+    repos: dict[str, str],
+    title: str,
+) -> str:
     canonical = json.dumps(
         {"title": title, "tasks": tasks, "edges": edges, "ota": ota, "repos": repos},
         ensure_ascii=False,
@@ -356,22 +561,49 @@ def build_board_state(
 
     ota_payload = load_ota_payload(ota_path, board_path, html_path)
 
-    tasks = [
-        {
-            "id": r["id"],
-            "task": r["task"],
-            "model": r["model"],
-            "target": r["target"],
-            "statusRaw": r["status_raw"],
-            "group": r["group"],
-            "badge": r["badge"],
-            "time": r["time"],
-            "notes": r["notes"],
-            "project": r["project"],
-            "dependsOn": r["dependsOn"],
-        }
-        for r in sorted_rows
-    ]
+    archive_exists, archived_list = load_archived_store(board_path)
+    archived_set = set(archived_list)
+    done_rows = [r for r in sorted_rows if r["group"] == "done"]
+    default_ready_ids = set() if archive_exists else compute_default_ready_ids(done_rows, keep_recent=2)
+
+    tasks: list[dict] = []
+    for r in sorted_rows:
+        group = r["group"]
+        raw_upper = str(r["status_raw"] or "").upper()
+        explicit_archived = "ARCHIVED" in raw_upper
+        if group == "blocked":
+            task_state = "blocked"
+        elif group == "active":
+            task_state = "running"
+        elif group == "waiting":
+            task_state = "queued"
+        else:
+            if explicit_archived:
+                task_state = "archived"
+            elif archive_exists:
+                task_state = "archived" if r["id"] in archived_set else "ready_archive"
+            else:
+                task_state = "ready_archive" if r["id"] in default_ready_ids else "archived"
+
+        tasks.append(
+            {
+                "id": r["id"],
+                "task": r["task"],
+                "shortLabel": r["short_label"],
+                "model": r["model"],
+                "target": r["target"],
+                "statusRaw": r["status_raw"],
+                "group": group,
+                "state": task_state,
+                "archived": task_state == "archived",
+                "readyArchive": task_state == "ready_archive",
+                "badge": "ARCHIVED" if task_state == "archived" else ("DONE" if task_state == "ready_archive" else r["badge"]),
+                "time": r["time"],
+                "notes": r["notes"],
+                "project": r["project"],
+                "dependsOn": r["dependsOn"],
+            }
+        )
 
     known_ids = {t["id"] for t in tasks}
     edges: list[dict] = []
@@ -384,16 +616,28 @@ def build_board_state(
                     {
                         "from": dep,
                         "to": t["id"],
-                        "kind": "queue" if t["group"] == "waiting" else "dep",
+                        "kind": "queue" if t["state"] == "queued" else "dep",
                     }
                 )
 
+    c_blocked = sum(1 for t in tasks if t["state"] == "blocked")
+    c_running = sum(1 for t in tasks if t["state"] == "running")
+    c_queued = sum(1 for t in tasks if t["state"] == "queued")
+    c_ready = sum(1 for t in tasks if t["state"] == "ready_archive")
+    c_archived = sum(1 for t in tasks if t["state"] == "archived")
+    c_done_total = c_ready + c_archived
+
     counts = {
         "total": len(tasks),
-        "blocked": sum(1 for t in tasks if t["group"] == "blocked"),
-        "active": sum(1 for t in tasks if t["group"] == "active"),
-        "waiting": sum(1 for t in tasks if t["group"] == "waiting"),
-        "done": sum(1 for t in tasks if t["group"] == "done"),
+        "blocked": c_blocked,
+        "running": c_running,
+        "active": c_running,
+        "queued": c_queued,
+        "waiting": c_queued,
+        "ready_archive": c_ready,
+        "archived": c_archived,
+        "done_total": c_done_total,
+        "done": c_done_total,
     }
 
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -405,6 +649,8 @@ def build_board_state(
         "updated_at": now_str,
         "hash": state_hash,
         "counts": counts,
+        "archiveStoreExists": archive_exists,
+        "archivedIds": [t["id"] for t in tasks if t["state"] == "archived"],
         "repos": repos,
         "ota": ota_payload,
         "tasks": tasks,
@@ -510,7 +756,11 @@ def main() -> int:
     if args.print_json:
         print(json.dumps(data, ensure_ascii=False))
     else:
-        print(f"SYNCED {len(data['tasks'])} tasks at {data['updatedAt']}")
+        c = data["counts"]
+        print(
+            f"SYNCED {c['total']} tasks (running={c['running']}, queued={c['queued']}, "
+            f"ready_archive={c['ready_archive']}, archived={c['archived']}) at {data['updatedAt']}"
+        )
     return 0
 
 

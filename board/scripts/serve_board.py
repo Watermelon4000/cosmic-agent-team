@@ -22,18 +22,21 @@ import render_board  # noqa: E402
 
 
 class BoardHub:
-    """Watches BOARD.md + OTA/release JSON and broadcasts JSON snapshots to SSE subscribers."""
+    """Watches BOARD.md + board_archived.json + OTA/release JSON and broadcasts JSON snapshots to SSE subscribers."""
 
     def __init__(
         self,
         board_path: pathlib.Path,
         ota_arg: str | None = None,
+        out_html: pathlib.Path | None = None,
         repo_specs: list[str] | None = None,
         title: str = "",
         poll_interval: float = 0.7,
     ) -> None:
         self.board_path = board_path
+        self.archive_path = render_board.resolve_archive_path(board_path)
         self.ota_arg = ota_arg or None
+        self.out_html = out_html
         self.repo_specs = list(repo_specs or [])
         self.title = title
         self.poll_interval = max(0.25, poll_interval)
@@ -43,7 +46,7 @@ class BoardHub:
         self._last_sig: tuple | None = None
         self._state: dict = {}
         self._state_json: str = "{}"
-        self.refresh(force=True)
+        self.refresh(force=True, broadcast=False)
         self._watcher = threading.Thread(target=self._watch_loop, name="board-watcher", daemon=True)
         self._watcher.start()
 
@@ -57,7 +60,7 @@ class BoardHub:
             return (str(p), None, None)
 
     def _current_sig(self) -> tuple:
-        ota_path = render_board.resolve_ota_path(self.ota_arg, self.board_path, None)
+        ota_path = render_board.resolve_ota_path(self.ota_arg, self.board_path, self.out_html)
         qr_path: pathlib.Path | None = None
         if ota_path and ota_path.is_file():
             try:
@@ -72,31 +75,47 @@ class BoardHub:
                 pass
         return (
             self._file_sig(self.board_path),
+            self._file_sig(self.archive_path),
             self._file_sig(ota_path),
             self._file_sig(qr_path),
         )
 
-    def refresh(self, force: bool = False) -> bool:
+    def _sync_optional_static_html(self) -> None:
+        if not self.out_html:
+            return
+        try:
+            render_board.sync_board(
+                board_path=self.board_path,
+                html_path=self.out_html,
+                repo_specs=self.repo_specs,
+                sort_md=False,
+                ota_path=self.ota_arg,
+                refresh_template=False,
+                title=self.title,
+            )
+        except Exception:
+            pass
+
+    def refresh(self, force: bool = False, broadcast: bool = True) -> bool:
         sig = self._current_sig()
         if not force and sig == self._last_sig:
             return False
         state = render_board.build_board_state(
             board_path=self.board_path,
-            html_path=None,
+            html_path=self.out_html,
             repo_specs=self.repo_specs,
             sort_md=False,
             ota_path=self.ota_arg,
             title=self.title,
         )
         payload_json = json.dumps(state, ensure_ascii=False)
-        changed = False
         with self._lock:
             prev_hash = self._state.get("hash")
             self._last_sig = sig
             self._state = state
             self._state_json = payload_json
-            changed = force or (state.get("hash") != prev_hash)
-            subs = list(self._subscribers) if (not force and changed) else []
+            changed = (state.get("hash") != prev_hash)
+            subs = list(self._subscribers) if (broadcast and (changed or force)) else []
         for q in subs:
             try:
                 q.put_nowait(payload_json)
@@ -108,10 +127,43 @@ class BoardHub:
                     pass
         return changed
 
+    def archive(self, ids: list[str] | None = None, all_ready: bool = False) -> dict:
+        res = render_board.mutate_archived_store(
+            self.board_path,
+            add_ids=ids,
+            all_ready=all_ready,
+        )
+        self.refresh(force=True, broadcast=True)
+        self._sync_optional_static_html()
+        state, _ = self.snapshot()
+        return {
+            "ok": True,
+            "archived_ids": res["archived_ids"],
+            "added": res["added"],
+            "counts": state.get("counts", {}),
+            "hash": state.get("hash", ""),
+        }
+
+    def unarchive(self, ids: list[str]) -> dict:
+        res = render_board.mutate_archived_store(
+            self.board_path,
+            remove_ids=ids,
+        )
+        self.refresh(force=True, broadcast=True)
+        self._sync_optional_static_html()
+        state, _ = self.snapshot()
+        return {
+            "ok": True,
+            "archived_ids": res["archived_ids"],
+            "removed": res["removed"],
+            "counts": state.get("counts", {}),
+            "hash": state.get("hash", ""),
+        }
+
     def _watch_loop(self) -> None:
         while not self._stop_event.wait(self.poll_interval):
             try:
-                self.refresh(force=False)
+                self.refresh(force=False, broadcast=True)
             except Exception:
                 pass
 
@@ -126,7 +178,7 @@ class BoardHub:
                 pass
 
     def snapshot(self) -> tuple[dict, str]:
-        self.refresh(force=False)
+        self.refresh(force=False, broadcast=True)
         with self._lock:
             return self._state, self._state_json
 
@@ -180,6 +232,26 @@ class CosmicBoardHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_json(self, status: int, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(status, "application/json; charset=utf-8", body)
+
+    def _read_json_body(self) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if length <= 0:
+            return {}
+        if length > 262144:
+            return None
+        raw = self.rfile.read(length)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
@@ -201,18 +273,19 @@ class CosmicBoardHandler(http.server.BaseHTTPRequestHandler):
         if path == "/health":
             state, _ = hub.snapshot()
             host, port = self.server.server_address[:2]
-            body = json.dumps(
+            self._send_json(
+                200,
                 {
                     "ok": True,
                     "host": host,
                     "port": port,
                     "board": str(hub.board_path),
+                    "archive": str(hub.archive_path),
                     "hash": state.get("hash", ""),
+                    "counts": state.get("counts", {}),
                     "clients": hub.client_count(),
                 },
-                ensure_ascii=False,
-            ).encode("utf-8")
-            self._send_bytes(200, "application/json; charset=utf-8", body)
+            )
             return
 
         if path == "/events":
@@ -226,7 +299,50 @@ class CosmicBoardHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
 
-        self._send_bytes(404, "application/json; charset=utf-8", b'{"error":"not_found"}')
+        self._send_json(404, {"error": "not_found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        hub: BoardHub = self.server.hub  # type: ignore[attr-defined]
+
+        if path == "/api/archive":
+            body = self._read_json_body()
+            if body is None:
+                self._send_json(400, {"ok": False, "error": "invalid_json"})
+                return
+            ids = body.get("ids")
+            all_ready = bool(body.get("all_ready") or body.get("allReady"))
+            if ids is not None and not isinstance(ids, list):
+                self._send_json(400, {"ok": False, "error": "ids_must_be_list"})
+                return
+            if not all_ready and not ids:
+                self._send_json(400, {"ok": False, "error": "missing_ids_or_all_ready"})
+                return
+            try:
+                res = hub.archive(ids=[str(x) for x in (ids or [])], all_ready=all_ready)
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if path == "/api/unarchive":
+            body = self._read_json_body()
+            if body is None:
+                self._send_json(400, {"ok": False, "error": "invalid_json"})
+                return
+            ids = body.get("ids")
+            if not isinstance(ids, list) or not ids:
+                self._send_json(400, {"ok": False, "error": "missing_ids"})
+                return
+            try:
+                res = hub.unarchive(ids=[str(x) for x in ids])
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        self._send_json(404, {"error": "not_found"})
 
     def _handle_sse(self, hub: BoardHub) -> None:
         self.send_response(200)
@@ -265,6 +381,7 @@ def main() -> int:
     )
     ap.add_argument("--board", required=True, help="Path to BOARD.md")
     ap.add_argument("--ota", default="", help="Optional path to ota_latest.json or release_latest.json")
+    ap.add_argument("--out", "--html", dest="out", default="", help="Optional static board.html to refresh on archive")
     ap.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     ap.add_argument("--port", type=int, default=4177, help="Bind port (default: 4177)")
     ap.add_argument("--title", default="", help="Optional custom board title")
@@ -273,9 +390,11 @@ def main() -> int:
     args = ap.parse_args()
 
     board_path = pathlib.Path(args.board).expanduser().resolve()
+    out_html = pathlib.Path(args.out).expanduser().resolve() if args.out else None
     hub = BoardHub(
         board_path=board_path,
         ota_arg=args.ota or None,
+        out_html=out_html,
         repo_specs=args.repo,
         title=args.title.strip(),
         poll_interval=args.interval,

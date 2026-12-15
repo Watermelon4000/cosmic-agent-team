@@ -233,6 +233,29 @@
     .sky-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 224, 0.24); border-radius: 9999px; }
     .sky-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 224, 0.44); }
 
+    .modal-reader-card {
+      width: min(92vw, 760px);
+      height: min(86vh, 820px);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-reader-card.is-virtual {
+      width: min(92vw, 560px);
+      height: auto;
+      max-height: 82vh;
+    }
+    .modal-title-clamp {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .modal-scroll-pane {
+      overscroll-behavior: contain;
+    }
+
     .terminal-shell {
       background: rgba(2, 5, 16, 0.92);
       border: 1px solid rgba(148, 163, 224, 0.22);
@@ -241,15 +264,12 @@
     .terminal-pre {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11.5px;
-      line-height: 1.45;
+      line-height: 1.5;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       word-break: break-word;
-      height: 190px;
-      transition: height 160ms ease;
-    }
-    .terminal-pre.is-expanded {
-      height: 360px;
+      min-height: 200px;
+      max-height: 380px;
     }
 
     .inspector-tab {
@@ -267,40 +287,30 @@
       background: rgba(14, 165, 233, 0.18);
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
     }
-    .report-shell {
-      background: rgba(4, 7, 20, 0.90);
-      border: 1px solid rgba(148, 163, 224, 0.22);
-      box-shadow: inset 0 1px 0 rgba(148, 163, 224, 0.08);
-    }
     .report-body {
-      height: 260px;
-      transition: height 160ms ease;
-      font-size: 12.5px;
-      line-height: 1.62;
+      font-size: 14px;
+      line-height: 1.68;
       color: #e2e8f0;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
-    .report-body.is-expanded {
-      height: 460px;
-    }
-    .report-body .md-h1 { font-size: 15.5px; font-weight: 700; color: #f8fafc; margin: 0 0 8px 0; padding-bottom: 5px; border-bottom: 1px solid rgba(148, 163, 224, 0.22); }
-    .report-body .md-h2 { font-size: 14px; font-weight: 700; color: #bae6fd; margin: 12px 0 6px 0; }
-    .report-body .md-h3 { font-size: 13px; font-weight: 600; color: #fde68a; margin: 10px 0 4px 0; }
-    .report-body .md-h4 { font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin: 8px 0 4px 0; }
-    .report-body .md-p { margin: 0 0 8px 0; }
-    .report-body .md-ul, .report-body .md-ol { margin: 4px 0 8px 0; padding-left: 18px; }
+    .report-body .md-h1 { font-size: 19px; font-weight: 700; color: #f8fafc; margin: 0 0 12px 0; padding-bottom: 8px; border-bottom: 1px solid rgba(148, 163, 224, 0.24); line-height: 1.35; }
+    .report-body .md-h2 { font-size: 16px; font-weight: 700; color: #bae6fd; margin: 18px 0 8px 0; line-height: 1.4; }
+    .report-body .md-h3 { font-size: 14.5px; font-weight: 600; color: #fde68a; margin: 14px 0 6px 0; line-height: 1.42; }
+    .report-body .md-h4 { font-size: 13.5px; font-weight: 600; color: #cbd5e1; margin: 10px 0 4px 0; }
+    .report-body .md-p { margin: 0 0 10px 0; }
+    .report-body .md-ul, .report-body .md-ol { margin: 6px 0 12px 0; padding-left: 20px; }
     .report-body .md-ul { list-style: disc; }
     .report-body .md-ol { list-style: decimal; }
-    .report-body li { margin: 2px 0; }
-    .report-body .md-quote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid rgba(56, 189, 248, 0.55); background: rgba(15, 23, 42, 0.62); color: #cbd5e1; border-radius: 0 8px 8px 0; }
-    .report-body .md-hr { border: none; border-top: 1px solid rgba(148, 163, 224, 0.22); margin: 10px 0; }
-    .report-body .md-code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.2px; padding: 1px 5px; border-radius: 5px; background: rgba(30, 41, 59, 0.85); color: #7dd3fc; border: 1px solid rgba(148, 163, 224, 0.18); }
-    .report-body .md-pre { margin: 8px 0; padding: 9px 11px; border-radius: 9px; background: rgba(2, 6, 18, 0.94); border: 1px solid rgba(148, 163, 224, 0.20); overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.2px; line-height: 1.48; color: #e2e8f0; }
-    .report-body .md-table-wrap { width: 100%; overflow-x: auto; margin: 8px 0; border-radius: 8px; border: 1px solid rgba(148, 163, 224, 0.22); }
-    .report-body .md-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-    .report-body .md-table th { background: rgba(15, 23, 42, 0.92); color: #bae6fd; font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 224, 0.26); white-space: nowrap; }
-    .report-body .md-table td { padding: 5px 8px; border-bottom: 1px solid rgba(148, 163, 224, 0.14); color: #e2e8f0; vertical-align: top; }
+    .report-body li { margin: 3.5px 0; }
+    .report-body .md-quote { margin: 10px 0 12px 0; padding: 8px 12px; border-left: 3px solid rgba(56, 189, 248, 0.60); background: rgba(15, 23, 42, 0.68); color: #cbd5e1; border-radius: 0 9px 9px 0; }
+    .report-body .md-hr { border: none; border-top: 1px solid rgba(148, 163, 224, 0.22); margin: 14px 0; }
+    .report-body .md-code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; padding: 1.5px 5.5px; border-radius: 5px; background: rgba(30, 41, 59, 0.88); color: #7dd3fc; border: 1px solid rgba(148, 163, 224, 0.20); }
+    .report-body .md-pre { margin: 10px 0 12px 0; padding: 11px 13px; border-radius: 10px; background: rgba(2, 6, 18, 0.94); border: 1px solid rgba(148, 163, 224, 0.22); overflow-x: auto; max-width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; color: #e2e8f0; }
+    .report-body .md-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; margin: 10px 0 12px 0; border-radius: 9px; border: 1px solid rgba(148, 163, 224, 0.24); }
+    .report-body .md-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .report-body .md-table th { background: rgba(15, 23, 42, 0.94); color: #bae6fd; font-weight: 600; text-align: left; padding: 7px 10px; border-bottom: 1px solid rgba(148, 163, 224, 0.28); white-space: nowrap; }
+    .report-body .md-table td { padding: 6.5px 10px; border-bottom: 1px solid rgba(148, 163, 224, 0.14); color: #e2e8f0; vertical-align: top; }
     .report-body .md-table tr:last-child td { border-bottom: none; }
     .report-body .md-link { color: #38bdf8; text-decoration: underline; text-underline-offset: 2px; }
     .report-body .md-link:hover { color: #bae6fd; }
@@ -485,21 +495,21 @@
     <div id="list-container" class="flex-1 min-h-0 overflow-y-auto sky-scroll space-y-4 max-w-3xl w-full mx-auto pr-1 pb-4"></div>
   </main>
 
-  <!-- ================= FLOATING CENTERED GLASS NODE DETAIL MODAL ================= -->
+  <!-- ================= FULL-PAGE SCROLLABLE GLASS NODE READER MODAL ================= -->
   <div
     id="node-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm"
     role="dialog"
     aria-modal="true"
     aria-labelledby="modal-title"
   >
-    <div id="modal-card" class="glass-modal relative w-full max-w-lg sm:max-w-xl max-h-[85vh] overflow-y-auto sky-scroll rounded-2xl p-4 sm:p-5 space-y-3.5 select-text">
-      <div class="flex items-start justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <span id="modal-id" class="px-2.5 py-0.5 rounded-lg font-mono text-xs font-semibold badge-chip text-slate-100"></span>
-          <span id="modal-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border"></span>
-          <span id="modal-project" class="px-2 py-0.5 rounded-md text-xs badge-chip text-slate-300"></span>
-          <span id="modal-time" class="text-xs font-mono tabular-nums text-slate-400"></span>
+    <div id="modal-card" class="glass-modal modal-reader-card relative rounded-2xl select-text">
+      <!-- Zone 1: Slim Top Header (~48-56px, mini planet swatch + ID + title + close ONLY) -->
+      <div id="modal-header" class="shrink-0 flex items-center justify-between gap-2.5 px-4 py-2.5 border-b border-indigo-300/15">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <span id="modal-planet-swatch" class="shrink-0 flex items-center justify-center"></span>
+          <span id="modal-id" class="shrink-0 px-2 py-0.5 rounded-md font-mono text-xs font-bold badge-chip text-slate-100"></span>
+          <h2 id="modal-title" class="text-sm sm:text-[15px] font-semibold text-slate-50 leading-snug modal-title-clamp min-w-0"></h2>
         </div>
         <button
           id="modal-close"
@@ -509,117 +519,145 @@
         >×</button>
       </div>
 
-      <div class="space-y-1.5">
-        <h2 id="modal-title" class="text-sm sm:text-base font-semibold text-slate-50 leading-snug"></h2>
-        <p id="modal-summary" class="text-xs text-slate-300 leading-relaxed"></p>
+      <!-- Zone 2: Unified Tab & Utility Strip (~38-42px) -->
+      <div id="modal-tabbar" class="shrink-0 flex items-center justify-between gap-2 px-4 py-2 border-b border-indigo-300/15 bg-slate-950/35">
+        <div class="inline-flex items-center gap-1.5 min-w-0" role="tablist" aria-label="任务成果报告与详情切换">
+          <button
+            id="tab-modal-report"
+            type="button"
+            role="tab"
+            data-tab="report"
+            aria-selected="true"
+            aria-controls="modal-pane-report"
+            class="inspector-tab is-active inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap"
+          >
+            <span id="tab-modal-report-label">📄 成果报告</span>
+          </button>
+          <button
+            id="tab-modal-details"
+            type="button"
+            role="tab"
+            data-tab="details"
+            aria-selected="false"
+            aria-controls="modal-pane-details"
+            class="inspector-tab inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap"
+          >
+            <span>📋 详情与终端</span>
+            <span id="modal-log-live-badge" class="hidden inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-semibold border border-emerald-400/50 bg-emerald-950/60 text-emerald-200">
+              <span id="modal-log-live-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 dot-pulse"></span>
+              <span id="modal-log-live-label">LIVE</span>
+            </span>
+          </button>
+        </div>
+
+        <div id="modal-report-tools" class="flex items-center gap-1.5 shrink-0">
+          <button
+            id="btn-report-copy"
+            type="button"
+            title="复制 Markdown 原文"
+            class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer whitespace-nowrap"
+          >复制原文</button>
+          <button
+            id="btn-report-refresh"
+            type="button"
+            title="刷新报告"
+            class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer whitespace-nowrap"
+          >↻ 刷新</button>
+        </div>
+
+        <div id="modal-details-tools" class="hidden items-center gap-1.5 shrink-0">
+          <button
+            id="btn-log-refresh"
+            type="button"
+            title="刷新终端日志"
+            class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer whitespace-nowrap"
+          >↻ 刷新日志</button>
+          <button
+            id="btn-log-copy"
+            type="button"
+            title="复制当前日志"
+            class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer whitespace-nowrap"
+          >复制日志</button>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <span class="px-2.5 py-1 rounded-lg badge-chip text-slate-400">模型 · <span id="modal-model" class="text-slate-100 font-medium"></span></span>
-        <span id="modal-target" class="px-2.5 py-1 rounded-lg font-mono badge-chip text-slate-300 max-w-full break-all"></span>
+      <!-- Zone 3: Full-Height Scrollable Tab Body (flex: 1 1 auto; min-height: 0; zero nested scrollbox!) -->
+      <!-- Tab 1 Panel: Pure Full-Page Scrollable Markdown Report -->
+      <div
+        id="modal-pane-report"
+        role="tabpanel"
+        aria-labelledby="tab-modal-report"
+        class="modal-scroll-pane flex-1 min-h-0 overflow-y-auto sky-scroll px-5 py-4 select-text"
+      >
+        <article id="modal-report-body" class="report-body"></article>
       </div>
 
-      <div class="pt-2.5 border-t border-indigo-300/15 space-y-1">
-        <div class="text-xs font-medium text-slate-400">最新状态 / 产出</div>
-        <div id="modal-notes" class="text-xs text-slate-100 leading-relaxed break-words"></div>
-      </div>
+      <!-- Tab 2 Panel: All Task Metadata + Model Species + Dependencies + Terminal Output -->
+      <div
+        id="modal-pane-details"
+        role="tabpanel"
+        aria-labelledby="tab-modal-details"
+        class="hidden modal-scroll-pane flex-1 min-h-0 overflow-y-auto sky-scroll px-4 sm:px-5 py-4 space-y-3.5 select-text"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="modal-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border"></span>
+          <span id="modal-project" class="px-2 py-0.5 rounded-md text-xs badge-chip text-slate-300"></span>
+          <span id="modal-time" class="text-xs font-mono tabular-nums text-slate-400"></span>
+        </div>
 
-      <div id="modal-relations" class="hidden flex-wrap items-center gap-x-4 gap-y-2 pt-2.5 border-t border-indigo-300/15 text-xs"></div>
+        <div class="space-y-1">
+          <div class="text-[11px] font-medium text-slate-400">任务说明</div>
+          <p id="modal-summary" class="text-xs sm:text-[13px] text-slate-200 leading-relaxed"></p>
+        </div>
 
-      <!-- Unified Two-Tab Inspector: Rendered Markdown Report + On-Demand Terminal Output (0 idle overhead) -->
-      <div id="modal-terminal-section" class="hidden pt-2.5 border-t border-indigo-300/15 space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="inline-flex items-center gap-1.5" role="tablist" aria-label="节点报告与终端输出">
-            <button
-              id="tab-modal-report"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              class="inspector-tab inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer"
-            >
-              <span>📋 成果报告</span>
-              <span id="modal-report-kind-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-medium border border-amber-400/45 bg-amber-500/15 text-amber-200">任务简报</span>
-            </button>
-            <button
-              id="tab-modal-terminal"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              class="inspector-tab is-active inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium font-mono transition-all cursor-pointer"
-            >
-              <span>&gt;_ 终端输出</span>
-              <span id="modal-log-live-badge" class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-semibold border border-slate-500/40 bg-slate-900/80 text-slate-300">
-                <span id="modal-log-live-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                <span id="modal-log-live-label">STATIC</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div class="rounded-xl p-2.5 bg-slate-950/60 border border-indigo-300/15 flex items-center gap-2.5 min-w-0">
+            <span id="modal-details-planet-swatch" class="shrink-0"></span>
+            <div class="min-w-0">
+              <div class="text-[10.5px] text-slate-400">模型 · 行星物种</div>
+              <div id="modal-model" class="font-mono font-semibold text-slate-100 truncate"></div>
+              <div id="modal-species" class="text-[10.5px] text-slate-400 truncate"></div>
+            </div>
+          </div>
+          <div class="rounded-xl p-2.5 bg-slate-950/60 border border-indigo-300/15 min-w-0">
+            <div class="text-[10.5px] text-slate-400">目标 / Worktree / 分支</div>
+            <div id="modal-target" class="font-mono text-slate-200 break-all mt-0.5"></div>
+          </div>
+        </div>
+
+        <div id="modal-report-path-row" class="hidden rounded-xl px-3 py-2 bg-slate-950/55 border border-indigo-300/15 items-center justify-between gap-2 text-xs">
+          <span class="text-slate-400 shrink-0">报告 / 简报文件</span>
+          <span id="modal-report-meta" class="font-mono text-[11px] text-sky-200 truncate"></span>
+        </div>
+
+        <div class="rounded-xl p-3 bg-slate-950/55 border border-indigo-300/15 space-y-1">
+          <div class="text-[11px] font-medium text-slate-400">最新状态 / 产出摘要</div>
+          <div id="modal-notes" class="text-xs text-slate-100 leading-relaxed break-words"></div>
+        </div>
+
+        <div id="modal-relations" class="hidden flex-wrap items-center gap-x-4 gap-y-2 rounded-xl p-3 bg-slate-950/55 border border-indigo-300/15 text-xs"></div>
+
+        <!-- On-Demand Live/Final Terminal Output (16KB tail) -->
+        <div id="modal-terminal-section" class="space-y-2 pt-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-semibold text-slate-200">&gt;_ 终端输出</span>
+              <span id="modal-log-status-pill" class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-semibold border border-slate-500/40 bg-slate-900/80 text-slate-300">
+                <span id="modal-log-status-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                <span id="modal-log-status-label">STATIC</span>
               </span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Tab Panel 1: Rendered Markdown Report -->
-        <div id="panel-modal-report" class="hidden space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span id="modal-report-meta" class="text-[10.5px] font-mono tabular-nums text-slate-400 truncate max-w-[300px]"></span>
-            <div class="flex items-center gap-1 shrink-0">
-              <button
-                id="btn-report-refresh"
-                type="button"
-                title="刷新报告"
-                class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
-              >↻ 刷新</button>
-              <button
-                id="btn-report-copy"
-                type="button"
-                title="复制 Markdown 原文"
-                class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
-              >复制原文</button>
-              <button
-                id="btn-report-expand"
-                type="button"
-                title="展开/收起报告高度"
-                class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
-              >展开</button>
             </div>
-          </div>
-          <div class="report-shell rounded-xl overflow-hidden">
-            <div id="modal-report-body" class="report-body sky-scroll overflow-y-auto p-3 select-text"></div>
-          </div>
-        </div>
-
-        <!-- Tab Panel 2: On-Demand Terminal Output -->
-        <div id="panel-modal-terminal" class="space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
             <span id="modal-log-meta" class="text-[10.5px] font-mono tabular-nums text-slate-400"></span>
-            <div class="flex items-center gap-1 shrink-0">
-              <button
-                id="btn-log-refresh"
-                type="button"
-                title="刷新终端日志"
-                class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
-              >↻ 刷新</button>
-              <button
-                id="btn-log-copy"
-                type="button"
-                title="复制当前日志"
-                class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
-              >复制</button>
-              <button
-                id="btn-log-expand"
-                type="button"
-                title="展开/收起终端高度"
-                class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
-              >展开</button>
-            </div>
           </div>
           <div id="modal-log-files" class="hidden flex-wrap items-center gap-1"></div>
           <div class="terminal-shell rounded-xl overflow-hidden">
-            <pre id="modal-log-pre" class="terminal-pre sky-scroll overflow-y-auto p-2.5 m-0 text-slate-200 select-text"></pre>
+            <pre id="modal-log-pre" class="terminal-pre sky-scroll overflow-y-auto p-3 m-0 text-slate-200 select-text"></pre>
           </div>
         </div>
       </div>
 
-      <!-- Archive / Unarchive Action Bar -->
-      <div id="modal-actions" class="hidden pt-3 border-t border-indigo-300/15 flex flex-wrap items-center justify-between gap-2"></div>
+      <!-- Zone 4: Slim Sticky Footer (shown ONLY when actionable) -->
+      <div id="modal-actions" class="hidden shrink-0 px-4 py-2.5 border-t border-indigo-300/15 bg-slate-950/50 flex-wrap items-center justify-between gap-2"></div>
     </div>
   </div>
 
@@ -683,7 +721,7 @@
   </div>
 
   <script>
-    let BOARD_DATA = /*__BOARD_DATA_START__*/{"title": "Cosmic Agent Team — Live Demo", "updatedAt": "2026-12-15 09:59:23", "updated_at": "2026-12-15 09:59:23", "hash": "cac06bdcae373df5", "counts": {"total": 20, "blocked": 1, "running": 3, "active": 3, "queued": 2, "waiting": 2, "ready_archive": 2, "archived": 12, "done_total": 14, "done": 14}, "archiveStoreExists": false, "archivedIds": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11", "W12"], "repos": {}, "ota": {"title": "Starlight App (Demo) 1.4.0 (42)", "appName": "Starlight App (Demo)", "version": "1.4.0", "build": "42", "commit": "a7c9e21", "sizeMb": "38.6 MB", "sha256Prefix": "", "pageUrl": "https://github.com/Watermelon4000/cosmic-agent-team", "manifestUrl": "", "expiresAt": "2099-12-31T23:59:59Z", "publishedAt": "2026-12-15T08:00:00Z", "notes": "Interactive Cosmic Board Demo — Scan QR or open the link to explore Watermelon4000/cosmic-agent-team", "verified": true, "qrDataUri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAAGGAQMAAABFTrSmAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlP//8i138cAAAAJcEhZcwAACxIAAAsSAdLdfvwAAAIKSURBVHic7ZlBjsMwCEUt+QA5Uq6eI/UAlpgaPpikmpG6G6PPwnIDzyuKP7jJt9ZIkCBBgsQGxGiw470758e5Q8Cri1weQKIOYc7rEPfargt2h/oHiUrEjFPHO0tG7Ga+mGO0yBwStYiBRavFqcuLRHXiHdI9VVoXLCQKEmpwaD3oslLlr/uDxK4ELCrDc/EAElWIZWChAF5+ys1IVCBGuhKaFQW9EiZxCqSf1QgSZQjLDSv/q4XXO8AEgWt+EnUIVAGRpABM8wcxFxJVCK/82snJ8mpjZ6z/JFGL8HYu2JkguBzSeSRqEEgBd/i0tuXuDi0eiSKEPcg0n9Gm4bylig/sSVQhxseVoAli5kO7h2YgsTehwd3fXJcMiG8Y5XQShQgrBTMPUB5cAfzS3ZEoQFhb7xlhZmMbm+f0Z3dHYm8Cf3sIvpjcGRYtQO7uSOxOSJJ5qSiEvr/3+yQqEOl6F7FBnhcFP6/dFQCJ3QnJ7RxyY7jjCP1HohixHN7JoR6IuNwnUYgYuY8PGYBdEoFCogyxDJPZFexab9h5JKoQngdrSqeV/1oDnMOf4kmUISxHNEFgPZJmeMhd6ZPYnbhac2+UgiDMPro7EiUISaaporEmDRrUP4lqBJ7Y2+2RBgROIlGDUAMhgpBpp0SzJyQqEbADQ7s1t80NvuTKQGJv4jsjQYIECRL/nfgBM+oJFDipD8MAAAAASUVORK5CYII="}, "tasks": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "isRescue": false, "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "并发上限", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "模型托管", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "nodes": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "isRescue": false, "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "并发上限", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "模型托管", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "edges": [{"from": "W15", "to": "W19", "kind": "queue"}, {"from": "W16", "to": "W20", "kind": "queue"}, {"from": "W19", "to": "W20", "kind": "queue"}]}/*__BOARD_DATA_END__*/;
+    let BOARD_DATA = /*__BOARD_DATA_START__*/{"title": "Cosmic Agent Team", "updatedAt": "2026-12-15 10:25:29", "updated_at": "2026-12-15 10:25:29", "hash": "e30e2bab1269381d", "counts": {"total": 20, "blocked": 1, "running": 3, "active": 3, "queued": 2, "waiting": 2, "ready_archive": 2, "archived": 12, "done_total": 14, "done": 14}, "archiveStoreExists": false, "archivedIds": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11", "W12"], "repos": {}, "ota": {"title": "Starlight App (Demo) 1.4.0 (42)", "appName": "Starlight App (Demo)", "version": "1.4.0", "build": "42", "commit": "a7c9e21", "sizeMb": "38.6 MB", "sha256Prefix": "", "pageUrl": "https://github.com/Watermelon4000/cosmic-agent-team", "manifestUrl": "", "expiresAt": "2099-12-31T23:59:59Z", "publishedAt": "2026-12-15T08:00:00Z", "notes": "Interactive Cosmic Board Demo — Scan QR or open the link to explore Watermelon4000/cosmic-agent-team", "verified": true, "qrDataUri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAAGGAQMAAABFTrSmAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlP//8i138cAAAAJcEhZcwAACxIAAAsSAdLdfvwAAAIKSURBVHic7ZlBjsMwCEUt+QA5Uq6eI/UAlpgaPpikmpG6G6PPwnIDzyuKP7jJt9ZIkCBBgsQGxGiw470758e5Q8Cri1weQKIOYc7rEPfargt2h/oHiUrEjFPHO0tG7Ga+mGO0yBwStYiBRavFqcuLRHXiHdI9VVoXLCQKEmpwaD3oslLlr/uDxK4ELCrDc/EAElWIZWChAF5+ys1IVCBGuhKaFQW9EiZxCqSf1QgSZQjLDSv/q4XXO8AEgWt+EnUIVAGRpABM8wcxFxJVCK/82snJ8mpjZ6z/JFGL8HYu2JkguBzSeSRqEEgBd/i0tuXuDi0eiSKEPcg0n9Gm4bylig/sSVQhxseVoAli5kO7h2YgsTehwd3fXJcMiG8Y5XQShQgrBTMPUB5cAfzS3ZEoQFhb7xlhZmMbm+f0Z3dHYm8Cf3sIvpjcGRYtQO7uSOxOSJJ5qSiEvr/3+yQqEOl6F7FBnhcFP6/dFQCJ3QnJ7RxyY7jjCP1HohixHN7JoR6IuNwnUYgYuY8PGYBdEoFCogyxDJPZFexab9h5JKoQngdrSqeV/1oDnMOf4kmUISxHNEFgPZJmeMhd6ZPYnbhac2+UgiDMPro7EiUISaaporEmDRrUP4lqBJ7Y2+2RBgROIlGDUAMhgpBpp0SzJyQqEbADQ7s1t80NvuTKQGJv4jsjQYIECRL/nfgBM+oJFDipD8MAAAAASUVORK5CYII="}, "tasks": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "isRescue": false, "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "并发上限", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "模型托管", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "nodes": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "isRescue": false, "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "并发上限", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "isRescue": false, "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "isRescue": false, "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "模型托管", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "isRescue": false, "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "isRescue": false, "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "edges": [{"from": "W15", "to": "W19", "kind": "queue"}, {"from": "W16", "to": "W20", "kind": "queue"}, {"from": "W19", "to": "W20", "kind": "queue"}]}/*__BOARD_DATA_END__*/;
     window.__COSMOS_LIVE_MODE__ = /*__COSMOS_LIVE_MODE_START__*/false/*__COSMOS_LIVE_MODE_END__*/;
 
     // Shared background spiral galaxy anchors (normalized screen coords shared by WebGL, Canvas2D & Galaxy-Emergence Birth Engine)
@@ -2095,6 +2133,7 @@
     const state = {
       view: 'tree',
       doneExpanded: false,
+      railPage: 0,
       selectedId: null,
       hoverId: null,
       query: '',
@@ -2846,11 +2885,16 @@
     }
 
     function spreadX(count, width, minMargin, maxStep = 160) {
+      return spreadRangeX(count, minMargin, width - minMargin, maxStep);
+    }
+
+    function spreadRangeX(count, minX, maxX, maxStep = 160) {
       if (count <= 0) return [];
-      if (count === 1) return [width / 2];
-      const usable = width - minMargin * 2;
+      const centerX = (minX + maxX) * 0.5;
+      if (count === 1) return [Math.round(centerX)];
+      const usable = Math.max(0, maxX - minX);
       const maxSpan = Math.min(usable, (count - 1) * maxStep);
-      const start = (width - maxSpan) / 2;
+      const start = centerX - maxSpan * 0.5;
       const step = maxSpan / (count - 1);
       return Array.from({ length: count }, (_, i) => Math.round(start + i * step));
     }
@@ -3128,8 +3172,10 @@
       return xs.map(v => Math.round(v));
     }
 
-    function solveSugiyamaLayout(layers, orbitEdges, W) {
-      // Index every node across all layers into compact flat arrays for <1ms permutation evaluation
+    function solveSugiyamaLayout(layers, orbitEdges, W, options = {}) {
+      // Index every node across all layers (+ optional fixed side-rail anchors) for <1ms permutation evaluation
+      const fixedSideNodes = Array.isArray(options.fixedSideNodes) ? options.fixedSideNodes : [];
+      const defaultCenterX = Number.isFinite(options.mainCenterX) ? Math.round(options.mainCenterX) : Math.round(W / 2);
       const idToIdx = new Map();
       const idxToId = [];
       const layerIndices = [];
@@ -3143,13 +3189,26 @@
         }
         layerIndices.push(idxs);
       }
+      const sideStartIdx = idxToId.length;
+      for (const sn of fixedSideNodes) {
+        if (!sn || !sn.id || idToIdx.has(sn.id)) continue;
+        const idx = idxToId.length;
+        idToIdx.set(sn.id, idx);
+        idxToId.push(sn.id);
+      }
 
       const V = idxToId.length;
       const nodeX = new Float64Array(V);
       const nodeY = new Float64Array(V);
       const nodeLayer = new Int32Array(V);
-      const layerSlots = layers.map((lay) =>
-        lay.fixed ? [Math.round(W / 2)] : spreadX(lay.ids.length, W, lay.margin, lay.maxStep)
+      const layerBounds = layers.map((lay) => {
+        const minX = Number.isFinite(lay.minX) ? lay.minX : lay.margin;
+        const maxX = Number.isFinite(lay.maxX) ? lay.maxX : (W - lay.margin);
+        const centerX = Number.isFinite(lay.centerX) ? Math.round(lay.centerX) : defaultCenterX;
+        return { minX, maxX, centerX };
+      });
+      const layerSlots = layers.map((lay, li) =>
+        lay.fixed ? [layerBounds[li].centerX] : spreadRangeX(lay.ids.length, layerBounds[li].minX, layerBounds[li].maxX, lay.maxStep)
       );
 
       for (let li = 0; li < layers.length; li++) {
@@ -3161,6 +3220,12 @@
           nodeY[v] = layers[li].y;
           nodeLayer[v] = li;
         }
+      }
+      for (let si = sideStartIdx; si < V; si++) {
+        const sn = fixedSideNodes.find(item => item && item.id === idxToId[si]);
+        nodeX[si] = sn ? sn.x : W;
+        nodeY[si] = sn ? sn.y : 200;
+        nodeLayer[si] = -1;
       }
 
       const edgeU = [];
@@ -3198,6 +3263,7 @@
         for (let e = 0; e < E; e++) {
           const u = edgeU[e], v = edgeV[e];
           const lu = nodeLayer[u], lv = nodeLayer[v];
+          if (lu < 0 || lv < 0) continue;
           const lo = Math.min(lu, lv), hi = Math.max(lu, lv);
           if (hi - lo < 2) continue;
           const ax = nodeX[u], ay = nodeY[u], bx = nodeX[v], by = nodeY[v];
@@ -3272,9 +3338,9 @@
             const scored = cur.map((v, pos) => {
               let wSum = 0, xSum = 0;
               for (const nb of adj[v]) {
-                const distL = Math.abs(nodeLayer[nb] - li);
-                if (distL === 0) continue;
-                const weight = distL === 1 ? 1.5 : 0.7;
+                if (nodeLayer[nb] === li) continue;
+                const distL = nodeLayer[nb] < 0 ? 1 : Math.abs(nodeLayer[nb] - li);
+                const weight = nodeLayer[nb] < 0 ? 0.95 : (distL === 1 ? 1.5 : 0.7);
                 wSum += weight;
                 xSum += nodeX[nb] * weight;
               }
@@ -3346,14 +3412,15 @@
         if (m === 0) return;
 
         const slots = layerSlots[li];
+        const bounds = layerBounds[li];
         const idealXs = row.map((v, k) => {
           let wSum = 0, xSum = 0;
           for (const nb of adj[v]) {
-            const distL = Math.abs(nodeLayer[nb] - li);
-            if (distL === 0) continue;
-            // Weight non-SHIP task neighbors strongly so chains like W40 <- W49 <- W46 align vertically
+            if (nodeLayer[nb] === li) continue;
+            const isSide = nodeLayer[nb] < 0;
+            const distL = isSide ? 1 : Math.abs(nodeLayer[nb] - li);
             const isShip = idxToId[nb] === 'SHIP';
-            const weight = isShip ? 0.35 : (distL === 1 ? 2.2 : 1.2);
+            const weight = isShip ? 0.35 : (isSide ? 0.55 : (distL === 1 ? 2.2 : 1.2));
             wSum += weight;
             xSum += nodeX[nb] * weight;
           }
@@ -3361,7 +3428,7 @@
         });
 
         const minGap = layers[li].minGap || 116;
-        const nextXs = enforceOrderPreservingX(idealXs, layers[li].margin, W - layers[li].margin, minGap);
+        const nextXs = enforceOrderPreservingX(idealXs, bounds.minX, bounds.maxX, minGap);
 
         // Guard: commit aligned X only if it does not worsen crossings or spanning passthroughs
         const prevCross = countCrossings();
@@ -3399,15 +3466,98 @@
       };
     }
 
+    function parseTaskNumericId(id) {
+      const m = String(id || '').match(/(\d+)/);
+      return m ? parseInt(m[1], 10) : -1;
+    }
+
+    function sortReadyTasksNewestFirst(tasks) {
+      const origIdx = new Map(tasks.map((t, i) => [t.id, i]));
+      return tasks.slice().sort((a, b) => {
+        const ta = String(a.time || '').trim();
+        const tb = String(b.time || '').trim();
+        if (ta !== tb) return tb.localeCompare(ta);
+        const na = parseTaskNumericId(a.id);
+        const nb = parseTaskNumericId(b.id);
+        if (na !== nb) return nb - na;
+        return origIdx.get(a.id) - origIdx.get(b.id);
+      });
+    }
+
+    function orderDoneRailSlots(visibleReadyTasks, railYs, mainNodes, orbitEdges) {
+      const k = visibleReadyTasks.length;
+      if (k <= 1) return visibleReadyTasks.slice();
+
+      const connected = [];
+      const standalone = [];
+      for (let i = 0; i < k; i++) {
+        const t = visibleReadyTasks[i];
+        let wSum = 0;
+        let ySum = 0;
+        for (const e of orbitEdges) {
+          let nbId = null;
+          if (e.from === t.id && mainNodes.has(e.to)) nbId = e.to;
+          else if (e.to === t.id && mainNodes.has(e.from)) nbId = e.from;
+          if (nbId) {
+            const nb = mainNodes.get(nbId);
+            wSum += 1;
+            ySum += nb.y;
+          }
+        }
+        if (wSum > 0) connected.push({ task: t, idealY: ySum / wSum, origIdx: i });
+        else standalone.push({ task: t, origIdx: i });
+      }
+
+      if (!connected.length) return visibleReadyTasks.slice();
+
+      // Sort connected DONE nodes by ascending idealY so edges between main field and right rail never cross
+      connected.sort((a, b) => (a.idealY - b.idealY) || (a.origIdx - b.origIdx));
+
+      // Monotonically assign each connected DONE planet to the closest available vertical slot
+      const slots = new Array(k).fill(null);
+      let nextMinSlot = 0;
+      for (let ci = 0; ci < connected.length; ci++) {
+        const remainingConnected = connected.length - 1 - ci;
+        const maxAllowedSlot = k - 1 - remainingConnected;
+        let bestSlot = nextMinSlot;
+        let bestDist = Infinity;
+        for (let s = nextMinSlot; s <= maxAllowedSlot; s++) {
+          const d = Math.abs(railYs[s] - connected[ci].idealY);
+          if (d < bestDist) {
+            bestDist = d;
+            bestSlot = s;
+          }
+        }
+        slots[bestSlot] = connected[ci].task;
+        nextMinSlot = bestSlot + 1;
+      }
+
+      // Fill remaining slots top-to-bottom with standalone DONE planets (newest-first)
+      let si = 0;
+      for (let s = 0; s < k; s++) {
+        if (!slots[s] && si < standalone.length) {
+          slots[s] = standalone[si++].task;
+        }
+      }
+      return slots.filter(Boolean);
+    }
+
     function buildTreeScene(dir) {
       const allTasks = (BOARD_DATA.tasks || []).map(t => dir.get(t.id)).filter(Boolean);
       const archivedTasks = allTasks.filter(t => t.taskState === 'archived');
-      // Hide nodes currently mid-flight in Black Hole absorption from static SVG orbit (they are driven by absorbingAnims!)
+      // Hide nodes currently mid-flight in Black Hole absorption from static SVG orbit (driven by absorbingAnims!)
       const orbitTasks = allTasks.filter(t => t.taskState !== 'archived' && !absorbingAnims.has(t.id));
       const orbitById = new Map(orbitTasks.map(t => [t.id, t]));
       const shipNode = dir.get('SHIP');
 
-      // 1. Collect all active orbital dependency edges FIRST (needed by sub-row splitter & Sugiyama solver!)
+      // Responsive container geometry (640x860 sidepane vs 1280x860 desktop)
+      const svgEl = document.getElementById('tech-tree-svg');
+      const vw = (svgEl && svgEl.clientWidth > 120) ? svgEl.clientWidth : Math.max(360, window.innerWidth - 8);
+      const vh = (svgEl && svgEl.clientHeight > 120) ? svgEl.clientHeight : Math.max(420, window.innerHeight - 122);
+      const viewAspect = vw / Math.max(1, vh);
+      const isWide = vw >= 900 || viewAspect >= 1.32;
+
+      // 1. Collect all active orbital dependency edges FIRST (needed by sub-row splitter & Sugiyama solver)
       const orbitEdges = [];
       const hasOrbitSuccessor = new Set();
       for (const t of orbitTasks) {
@@ -3436,65 +3586,126 @@
         }
       }
 
-      // 2. Partition visible orbiting worlds into Strict 4-Band Vertical Orbital Architecture:
-      //    Band 0: SHIP (Top Crown)
-      //    Band 1: QUEUED (Waiting Queue Orbit, ordered by multi-hop dependency tier)
-      //    Band 2: ACTIVE / RESCUE / BLOCKED (Active Mission Belt, smart 2-sub-row split for 5+ nodes)
-      //    Band 3: READY_ARCHIVE (Pending-Archive Harvest Arc right above Black Hole)
-      //    Band 4: DONE_CLUSTER (Bottom Gargantua Black Hole)
+      // 2. Partition visible orbiting worlds into Two-Zone Cosmic Architecture:
+      //    Left / Center-Left Main Field:
+      //      Band 0: SHIP (Top Crown)
+      //      Band 1: QUEUED (Waiting Queue Orbit, ordered by multi-hop dependency tier)
+      //      Band 2: ACTIVE / RESCUE / BLOCKED (Active Mission Belt, smart 2-sub-row split for 5+ nodes)
+      //      Band 4: DONE_CLUSTER (Bottom Gargantua Black Hole)
+      //    Right Completed Rail (when readyTasks.length > 0):
+      //      Band 3: Unified vertical column for ALL unarchived DONE ("✓ 待归档") planets
       const queuedTasks = orbitTasks.filter(t => t.taskState === 'queued');
       const rawActiveTasks = orbitTasks.filter(t => t.taskState === 'running' || t.taskState === 'blocked');
-      const readyTasks = orbitTasks.filter(t => t.taskState === 'ready_archive');
+      const rawReadyTasks = orbitTasks.filter(t => t.taskState === 'ready_archive');
+      const hasDoneRail = rawReadyTasks.length > 0;
+
+      // Sort DONE planets newest-first; paginate ONLY when > 8 (1..7 ALWAYS fit cleanly with zero scroll/pagination!)
+      const MAX_UNPAGED_RAIL = 8;
+      const RAIL_PAGE_SIZE = 7;
+      const readyBaseline = sortReadyTasksNewestFirst(rawReadyTasks);
+      let visibleReadyTasks = readyBaseline;
+      let railTotalPages = 1;
+      if (readyBaseline.length > MAX_UNPAGED_RAIL) {
+        const connectedReadyIds = new Set();
+        for (const e of orbitEdges) {
+          const aT = orbitById.get(e.from);
+          const bT = orbitById.get(e.to);
+          if (aT && aT.taskState === 'ready_archive' && bT && bT.taskState !== 'ready_archive') connectedReadyIds.add(aT.id);
+          if (bT && bT.taskState === 'ready_archive' && aT && aT.taskState !== 'ready_archive') connectedReadyIds.add(bT.id);
+        }
+        const prioritized = [
+          ...readyBaseline.filter(t => connectedReadyIds.has(t.id)),
+          ...readyBaseline.filter(t => !connectedReadyIds.has(t.id)),
+        ];
+        railTotalPages = Math.ceil(prioritized.length / RAIL_PAGE_SIZE);
+        state.railPage = Math.max(0, Math.min(railTotalPages - 1, state.railPage || 0));
+        visibleReadyTasks = prioritized.slice(state.railPage * RAIL_PAGE_SIZE, (state.railPage + 1) * RAIL_PAGE_SIZE);
+      } else {
+        state.railPage = 0;
+      }
 
       const clusteredActive = orderActiveByDependencyClusters(rawActiveTasks, queuedTasks, orbitById);
       const queuedIdSet = new Set(queuedTasks.map(t => t.id));
-      const readyIdSet = new Set(readyTasks.map(t => t.id));
+      const readyIdSet = new Set(visibleReadyTasks.map(t => t.id));
       const activeSubRows = splitActiveIntoSubRows(clusteredActive, queuedIdSet, readyIdSet, orbitEdges);
       const queueTiers = computeQueueHops(queuedTasks);
       const queueTiersTopDown = [...queueTiers].sort((a, b) => b.hop - a.hop);
-      const readySubRows = chunkArray(readyTasks, 5);
 
       const expanded = state.doneExpanded;
-      const doneColsPerRow = archivedTasks.length > 24 ? 7 : 6;
+      const doneColsPerRow = hasDoneRail
+        ? (isWide ? (archivedTasks.length > 24 ? 6 : 5) : 4)
+        : (archivedTasks.length > 24 ? 7 : 6);
       const doneRowChunks = expanded ? chunkArray(archivedTasks, doneColsPerRow) : [];
 
+      const queuedPerRow = (hasDoneRail && !isWide) ? 4 : 5;
       const queuedSubRowsList = [];
       for (const tier of queueTiersTopDown) {
-        const subs = chunkArray(tier.items, 5);
+        const subs = chunkArray(tier.items, queuedPerRow);
         for (const sub of subs) queuedSubRowsList.push({ hop: tier.hop, items: sub });
       }
 
       const maxQueuedCols = queuedSubRowsList.reduce((m, s) => Math.max(m, s.items.length), 0);
       const maxActiveCols = activeSubRows.reduce((m, r) => Math.max(m, r.length), 0);
-      const maxReadyCols = readySubRows.reduce((m, r) => Math.max(m, r.length), 0);
       const maxDoneCols = doneRowChunks.reduce((m, r) => Math.max(m, r.length), 1);
-      const maxBandCols = Math.max(1, maxQueuedCols, maxActiveCols, maxReadyCols);
+      const mainBandCols = Math.max(1, maxQueuedCols, maxActiveCols);
 
-      const W = expanded
-        ? Math.max(760, Math.max(maxBandCols * 124 + 92, maxDoneCols * 116 + 100))
-        : Math.max(720, maxBandCols * 134 + 92);
-      const CX = Math.round(W / 2);
+      // Horizontal canvas & zone bounds
+      let W, mainCenterX, mainMinX, mainMaxX, dividerX = null, railX = null;
+      if (hasDoneRail) {
+        if (isWide) {
+          W = expanded
+            ? Math.max(1140, Math.max(mainBandCols * 145 + 340, maxDoneCols * 124 + 320))
+            : Math.max(1120, mainBandCols * 155 + 320);
+          railX = Math.round(W * 0.895);
+          dividerX = Math.round(W * 0.802);
+          mainCenterX = Math.round(W * 0.428);
+          mainMinX = 76;
+          mainMaxX = dividerX - 66;
+        } else {
+          W = expanded
+            ? Math.max(800, Math.max(mainBandCols * 126 + 245, maxDoneCols * 112 + 235))
+            : Math.max(760, mainBandCols * 130 + 240);
+          railX = Math.round(W * 0.858);
+          dividerX = Math.round(W * 0.745);
+          mainCenterX = Math.round(W * 0.395);
+          mainMinX = 64;
+          mainMaxX = dividerX - 58;
+        }
+      } else {
+        W = expanded
+          ? Math.max(760, Math.max(mainBandCols * 124 + 92, maxDoneCols * 116 + 100))
+          : Math.max(720, mainBandCols * 134 + 92);
+        const bandMargin = Math.max(84, Math.round(W * 0.115));
+        mainCenterX = Math.round(W / 2);
+        mainMinX = bandMargin;
+        mainMaxX = W - bandMargin;
+      }
 
-      // Adaptive planet radii so crowded 10-planet views remain airy and collision-free
-      const dense = orbitTasks.length >= 6;
-      const shipR = expanded ? 27 : (dense ? 28 : 32);
-      const activeR = maxActiveCols >= 5 ? 19.5 : (activeSubRows.length >= 2 ? 21 : (clusteredActive.length >= 4 ? 21 : 25));
+      // Adaptive planet radii (main field + smooth scaling inside the Right Completed Rail)
+      const mainOrbitCount = queuedTasks.length + rawActiveTasks.length;
+      const dense = mainOrbitCount >= 5 || orbitTasks.length >= 6;
+      const shipR = expanded ? 26 : (dense ? 27 : 31);
+      const activeR = maxActiveCols >= 5 ? 19.5 : (activeSubRows.length >= 2 ? 21 : (clusteredActive.length >= 4 ? 21 : 24.5));
       const queuedR = Math.max(18.5, Math.min(21, activeR - 0.5));
-      const readyR = readyTasks.length >= 5 ? 19 : (dense ? 20 : 23);
-      const bhR = expanded ? 26 : (dense ? 29 : 31);
+      const bhR = expanded ? 25 : (dense ? 28 : 30);
 
-      // 3. Precompute Vertical Band Y Coordinates & Build Sugiyama Layer Descriptors
-      const bandMargin = Math.max(84, Math.round(W * 0.115));
-      const shipY = expanded ? 56 : (dense ? 58 : 66);
+      const railCount = visibleReadyTasks.length;
+      const railScale = railCount <= 4 ? 1.0
+        : (railCount === 5 ? 0.90 : (railCount === 6 ? 0.84 : (railCount === 7 ? 0.78 : 0.74)));
+      const readyR = Math.round((railCount <= 4 ? (dense ? 20 : 21.5) : (21 * railScale)) * 2) / 2;
+
+      // 3. Precompute Main Field Vertical Band Y Coordinates
+      const shipY = expanded ? 54 : (dense ? 58 : 66);
       let prevBottomY = shipY + shipR + (shipNode.subLabel ? 48 : 26);
 
+      const mainUsableW = Math.max(180, mainMaxX - mainMinX);
       const sugiyamaLayers = [
-        { key: 'ship', band: 0, fixed: true, ids: ['SHIP'], y: shipY, margin: bandMargin, maxStep: 170, minGap: 116 },
+        { key: 'ship', band: 0, fixed: true, ids: ['SHIP'], y: shipY, minX: mainMinX, maxX: mainMaxX, centerX: mainCenterX, maxStep: 170, minGap: 112 },
       ];
 
       const queuedRowYs = [];
       if (queuedSubRowsList.length > 0) {
-        let qY = prevBottomY + 36 + queuedR + 10; // >= 36px clear gap beneath SHIP capsule pill!
+        let qY = prevBottomY + 36 + queuedR + 10; // >= 36px clear gap beneath SHIP capsule pill
         queuedSubRowsList.forEach((entry, idx) => {
           if (idx > 0) qY += (queuedR * 2 + 64);
           queuedRowYs.push(qY);
@@ -3504,9 +3715,11 @@
             fixed: false,
             ids: entry.items.map(t => t.id),
             y: qY,
-            margin: bandMargin + 4,
-            maxStep: 176,
-            minGap: 116,
+            minX: mainMinX + 4,
+            maxX: mainMaxX - 4,
+            centerX: mainCenterX,
+            maxStep: Math.min(174, Math.max(114, Math.round(mainUsableW / Math.max(1, entry.items.length)))),
+            minGap: hasDoneRail && !isWide ? 108 : 116,
           });
           prevBottomY = qY + queuedR + 40;
         });
@@ -3514,10 +3727,10 @@
 
       const activeRowYs = [];
       if (activeSubRows.length > 0) {
-        const gapBeforeActive = queuedSubRowsList.length > 0 ? 28 : 54;
+        const gapBeforeActive = queuedSubRowsList.length > 0 ? 32 : 58;
         let aY = prevBottomY + gapBeforeActive + activeR + 12;
         activeSubRows.forEach((sub, sIdx) => {
-          if (sIdx > 0) aY += (activeR * 2 + 64);
+          if (sIdx > 0) aY += (activeR * 2 + 66);
           activeRowYs.push(aY);
           sugiyamaLayers.push({
             key: `active-${sIdx}`,
@@ -3525,47 +3738,130 @@
             fixed: false,
             ids: sub.map(t => t.id),
             y: aY,
-            margin: bandMargin,
-            maxStep: 182,
-            minGap: maxActiveCols >= 5 ? 114 : 124,
+            minX: mainMinX,
+            maxX: mainMaxX,
+            centerX: mainCenterX,
+            maxStep: Math.min(182, Math.max(118, Math.round(mainUsableW / Math.max(1, sub.length)))),
+            minGap: (hasDoneRail && !isWide) ? 108 : (maxActiveCols >= 5 ? 114 : 122),
           });
           prevBottomY = aY + activeR + 30;
         });
       }
 
-      const readyRowYs = [];
-      if (readySubRows.length > 0) {
-        const gapBeforeReady = (activeSubRows.length > 0 || queuedSubRowsList.length > 0) ? 30 : 62;
-        let rY = prevBottomY + gapBeforeReady + readyR + 12;
-        readySubRows.forEach((sub, sIdx) => {
-          if (sIdx > 0) rY += (readyR * 2 + 60);
-          readyRowYs.push(rY);
-          sugiyamaLayers.push({
-            key: `ready-${sIdx}`,
-            band: 3,
-            fixed: false,
-            ids: sub.map(t => t.id),
-            y: rY,
-            margin: Math.max(92, bandMargin + 8),
-            maxStep: 176,
-            minGap: 118,
-          });
-          prevBottomY = rY + readyR + 28;
-        });
+      // Band 4: Bottom Gargantua Black Hole Singularity (preliminary height before vertical balance)
+      let pendingCrossing = 0;
+      for (const anim of absorbingAnims.values()) {
+        if (!anim.horizonCrossed) pendingCrossing++;
+      }
+      const rawArchivedCount = archivedTasks.length;
+      const displayedArchivedCount = Math.max(0, rawArchivedCount - pendingCrossing);
+      const showBlackHole = rawArchivedCount > 0 || rawReadyTasks.length > 0 || absorbingAnims.size > 0;
+      const bhId = 'DONE_CLUSTER';
+      let bhY = prevBottomY;
+      if (showBlackHole) {
+        const gapBeforeBh = mainOrbitCount > 0 ? 44 : 148;
+        bhY = prevBottomY + gapBeforeBh + bhR + 14;
       }
 
-      // 4. Run Global Minimum-Crossing Sugiyama Solver (3 alternating sweeps + order-preserving alignment)
-      const solved = solveSugiyamaLayout(sugiyamaLayers, orbitEdges, W);
-      const computedX = solved.computedX;
+      let mainBottomY = showBlackHole ? (bhY + bhR + 68) : (prevBottomY + 46);
+      if (expanded && doneRowChunks.length) {
+        mainBottomY = bhY + bhR + 82 + doneRowChunks.length * 76 + 18;
+      }
 
-      // 5. Materialize Positioned Nodes using Solved Optimal Order & Coordinates
+      // Compute final SVG Height H (matching viewport aspect & ensuring 1..8 right-rail planets NEVER overlap!)
+      const railTopExt = readyR * 0.94 + 11;
+      const railBotExt = readyR + (railCount >= 6 ? 26 : 29);
+      const minRailPitch = Math.ceil(railTopExt + railBotExt + (railCount >= 7 ? 18 : 22));
+      const railHeaderY = 18;
+      const railYTop = Math.max(70, Math.round(railHeaderY + 12 + railTopExt + 16));
+      const railBottomPad = railTotalPages > 1 ? 84 : Math.max(54, Math.ceil(railBotExt + 14));
+      const railMinH = hasDoneRail
+        ? Math.round(railYTop + Math.max(0, railCount - 1) * minRailPitch + railBottomPad)
+        : 520;
+
+      const aspectTargetH = (!expanded && hasDoneRail)
+        ? (isWide
+          ? Math.min(760, Math.max(600, Math.round(W / Math.max(1.38, Math.min(1.74, viewAspect)))))
+          : Math.min(900, Math.max(680, Math.round(W / Math.max(0.78, Math.min(1.12, viewAspect))))))
+        : 520;
+
+      const H = Math.max(520, mainBottomY, railMinH, aspectTargetH);
+
+      // Gentle vertical balance for main field when the canvas is taller (e.g., 6+ DONE stars on sidepane)
+      let mainShiftY = 0;
+      let extraBandGap = 0;
+      if (!expanded && hasDoneRail && H > mainBottomY + 44) {
+        const slack = H - mainBottomY;
+        const bandCount = (queuedRowYs.length > 0 ? 1 : 0) + (activeRowYs.length > 0 ? 1 : 0) + (showBlackHole ? 1 : 0);
+        extraBandGap = bandCount > 0 ? Math.round(Math.min(34, (slack * 0.58) / bandCount)) : 0;
+        const consumedByGaps = extraBandGap * bandCount;
+        mainShiftY = Math.round(Math.min(48, Math.max(0, (slack - consumedByGaps) * 0.32)));
+      }
+
+      const finalShipY = shipY + mainShiftY;
+      sugiyamaLayers[0].y = finalShipY;
+
+      let layerCursorY = 1;
+      let cumGap = mainShiftY;
+      if (queuedRowYs.length > 0) {
+        cumGap += extraBandGap;
+        for (let i = 0; i < queuedRowYs.length; i++) {
+          queuedRowYs[i] += cumGap;
+          sugiyamaLayers[layerCursorY++].y = queuedRowYs[i];
+        }
+      }
+      if (activeRowYs.length > 0) {
+        cumGap += extraBandGap;
+        for (let i = 0; i < activeRowYs.length; i++) {
+          activeRowYs[i] += cumGap;
+          sugiyamaLayers[layerCursorY++].y = activeRowYs[i];
+        }
+      }
+      if (showBlackHole) {
+        cumGap += extraBandGap;
+        bhY += cumGap;
+      }
+
+      // Precompute vertical rail Y slots (cleanly distributed top-to-bottom within [railYTop, railYBottom])
+      const railYBottom = H - railBottomPad;
+      const railYs = [];
+      if (hasDoneRail) {
+        if (railCount === 1) {
+          railYs.push(Math.round((railYTop + railYBottom) * 0.44));
+        } else {
+          const availSpan = Math.max((railCount - 1) * minRailPitch, railYBottom - railYTop);
+          const maxComfortablePitch = isWide ? 124 : 138;
+          const pitch = Math.min(maxComfortablePitch, availSpan / (railCount - 1));
+          const usedSpan = pitch * (railCount - 1);
+          const startY = Math.round(railYTop + Math.max(0, (availSpan - usedSpan) * 0.42));
+          for (let i = 0; i < railCount; i++) {
+            railYs.push(Math.round(startY + i * pitch));
+          }
+        }
+      }
+
+      // 4. Run Global Minimum-Crossing Sugiyama Solver (with right-rail nodes as fixed side anchors!)
+      const prelimSideAnchors = hasDoneRail
+        ? visibleReadyTasks.map((t, i) => ({ id: t.id, x: railX, y: railYs[i] ?? Math.round(H * 0.5) }))
+        : [];
+      const activeOrbitEdges = orbitEdges.filter(e =>
+        (e.from === 'SHIP' || !orbitById.has(e.from) || orbitById.get(e.from).taskState !== 'ready_archive' || readyIdSet.has(e.from)) &&
+        (e.to === 'SHIP' || !orbitById.has(e.to) || orbitById.get(e.to).taskState !== 'ready_archive' || readyIdSet.has(e.to))
+      );
+      let solved = solveSugiyamaLayout(sugiyamaLayers, activeOrbitEdges, W, {
+        mainCenterX,
+        fixedSideNodes: prelimSideAnchors,
+      });
+      let computedX = solved.computedX;
+
+      // 5. Materialize Main-Field Positioned Nodes
       const nodes = new Map();
-      const edges = orbitEdges.slice();
+      const edges = activeOrbitEdges.slice();
 
       nodes.set('SHIP', {
         ...shipNode,
-        x: CX,
-        y: shipY,
+        x: mainCenterX,
+        y: finalShipY,
         r: shipR,
         band: 0,
         subRow: 0,
@@ -3579,7 +3875,7 @@
         orderedIds.forEach((id) => {
           const t = orbitById.get(id);
           if (!t) return;
-          const x = computedX.get(id) ?? CX;
+          const x = computedX.get(id) ?? mainCenterX;
           nodes.set(id, {
             ...t,
             x,
@@ -3591,18 +3887,18 @@
         });
       });
 
-      let maxActiveBottom = prevBottomY;
       activeSubRows.forEach((_sub, sIdx) => {
         const aY = activeRowYs[sIdx];
         const orderedIds = sugiyamaLayers[layCursor++].ids;
         orderedIds.forEach((id, idx) => {
           const t = orbitById.get(id);
           if (!t) return;
-          const x = computedX.get(id) ?? CX;
-          const norm = orderedIds.length > 1 ? ((x - CX) / Math.max(1, W * 0.42)) : 0;
+          const x = computedX.get(id) ?? mainCenterX;
+          const halfMain = Math.max(1, (mainMaxX - mainMinX) * 0.5);
+          const norm = orderedIds.length > 1 ? ((x - mainCenterX) / halfMain) : 0;
           const waveOffset = orderedIds.length >= 5
             ? (idx % 2 === 0 ? -6 : 6)
-            : (orderedIds.length >= 3 ? Math.round(norm * norm * 8) : 0);
+            : (orderedIds.length >= 3 ? Math.round(norm * norm * 7) : 0);
           const ny = aY + waveOffset;
           nodes.set(id, {
             ...t,
@@ -3612,51 +3908,47 @@
             band: 2,
             subRow: sIdx,
           });
-          if (readySubRows.length === 0) maxActiveBottom = Math.max(maxActiveBottom, ny + activeR + 26);
         });
       });
 
-      let finalOrbitBottom = readySubRows.length > 0 ? prevBottomY : maxActiveBottom;
-      readySubRows.forEach((_sub, sIdx) => {
-        const rY = readyRowYs[sIdx];
-        const orderedIds = sugiyamaLayers[layCursor++].ids;
-        orderedIds.forEach((id) => {
-          const t = orbitById.get(id);
-          if (!t) return;
-          const x = computedX.get(id) ?? CX;
-          const norm = orderedIds.length > 1 ? ((x - CX) / Math.max(1, W * 0.36)) : 0;
-          const arcOffset = orderedIds.length >= 2 ? Math.round(-norm * norm * 6) : 0;
-          const ny = rY + arcOffset;
-          nodes.set(id, {
+      // 6. Order & Materialize Right Completed Rail (minimize edge crossings with main field, newest-first standalone)
+      let orderedReadyRail = [];
+      if (hasDoneRail) {
+        orderedReadyRail = orderDoneRailSlots(visibleReadyTasks, railYs, nodes, activeOrbitEdges);
+        // Quick second Sugiyama pass with final rail Y slots if any main-field node links into the rail
+        const hasRailLinks = activeOrbitEdges.some(e => readyIdSet.has(e.from) || readyIdSet.has(e.to));
+        if (hasRailLinks) {
+          const finalSideAnchors = orderedReadyRail.map((t, i) => ({ id: t.id, x: railX, y: railYs[i] }));
+          solved = solveSugiyamaLayout(sugiyamaLayers, activeOrbitEdges, W, {
+            mainCenterX,
+            fixedSideNodes: finalSideAnchors,
+          });
+          computedX = solved.computedX;
+          for (const [nid, nodeObj] of nodes.entries()) {
+            if (nid !== 'SHIP' && computedX.has(nid)) nodeObj.x = computedX.get(nid);
+          }
+          // Re-align rail slots once more in case main-field rows adjusted
+          orderedReadyRail = orderDoneRailSlots(visibleReadyTasks, railYs, nodes, activeOrbitEdges);
+        }
+
+        orderedReadyRail.forEach((t, idx) => {
+          nodes.set(t.id, {
             ...t,
-            x,
-            y: ny,
+            x: railX,
+            y: railYs[idx],
             r: readyR,
             band: 3,
-            subRow: sIdx,
+            subRow: idx,
+            inDoneRail: true,
+            railScale,
           });
-          finalOrbitBottom = Math.max(finalOrbitBottom, ny + readyR + 26);
         });
-      });
-      prevBottomY = Math.max(prevBottomY, finalOrbitBottom);
-
-      // Band 4: Bottom Gargantua Black Hole Singularity
-      let pendingCrossing = 0;
-      for (const anim of absorbingAnims.values()) {
-        if (!anim.horizonCrossed) pendingCrossing++;
       }
-      const rawArchivedCount = archivedTasks.length;
-      const displayedArchivedCount = Math.max(0, rawArchivedCount - pendingCrossing);
-      const showBlackHole = rawArchivedCount > 0 || readyTasks.length > 0 || absorbingAnims.size > 0;
-      const bhId = 'DONE_CLUSTER';
-      let bhY = prevBottomY;
 
       if (showBlackHole) {
-        const gapBeforeBh = orbitTasks.length > 0 ? 34 : 150;
-        bhY = prevBottomY + gapBeforeBh + bhR + 12;
         nodes.set(bhId, {
           id: bhId,
-          x: CX,
+          x: mainCenterX,
           y: bhY,
           r: bhR,
           band: 4,
@@ -3671,13 +3963,14 @@
         });
       }
 
-      // Expanded Captured Dark Obsidian Remnants below Black Hole
+      // Expanded Captured Dark Obsidian Remnants below Black Hole (strictly inside main field X bounds!)
       const doneRowIds = [];
-      let bottomY = showBlackHole ? (bhY + bhR + 68) : (prevBottomY + 42);
       if (expanded && doneRowChunks.length) {
         let remY = bhY + bhR + 82;
+        const remMinX = hasDoneRail ? Math.max(52, mainMinX - 8) : 74;
+        const remMaxX = hasDoneRail ? Math.min(dividerX - 48, mainMaxX + 8) : (W - 74);
         for (const chunk of doneRowChunks) {
-          const xs = spreadX(chunk.length, W, 74, 116);
+          const xs = spreadRangeX(chunk.length, remMinX, remMaxX, 114);
           const ids = [];
           chunk.forEach((t, i) => {
             const norm = chunk.length > 1 ? (i / (chunk.length - 1)) * 2 - 1 : 0;
@@ -3688,7 +3981,6 @@
           doneRowIds.push(ids);
           remY += 76;
         }
-        bottomY = remY + 20;
       }
 
       if (orbitTasks.length === 0 && showBlackHole) {
@@ -3707,13 +3999,28 @@
         }
       }
 
-      const H = Math.max(520, bottomY);
+      const doneRailMeta = hasDoneRail ? {
+        active: true,
+        railX,
+        dividerX,
+        mainCenterX,
+        headerY: railHeaderY,
+        yTop: railYTop,
+        yBottom: railYBottom,
+        totalCount: rawReadyTasks.length,
+        visibleCount: orderedReadyRail.length,
+        page: state.railPage,
+        totalPages: railTotalPages,
+        railScale,
+      } : null;
+
       return {
         viewBox: `0 0 ${W} ${H}`,
         width: W,
         height: H,
         nodes,
         edges,
+        doneRail: doneRailMeta,
         layoutMeta: {
           layers: solved.orderedLayers,
           straightCrossings: solved.straightCrossings,
@@ -3964,13 +4271,22 @@
       ` : '';
 
       // Status is strictly orthogonal: expressed via outer orbital halo / badge / pill ONLY!
+      const inRail = Boolean(n.inDoneRail);
+      const railScale = inRail && Number.isFinite(n.railScale) ? n.railScale : 1.0;
       let orbitAddonHtml = '';
       if (isReady) {
+        const pillScale = inRail ? Math.max(0.84, railScale) : 1.0;
+        const pillW = Math.round(46 * pillScale);
+        const pillH = Math.round(17 * pillScale);
+        const pillFont = Number((8.8 * pillScale).toFixed(1));
+        const pillOffX = inRail ? (r * 0.78) : (r * 0.95);
+        const pillOffY = inRail ? (-r * 0.92) : (-r * 0.92);
+        const haloPad = inRail ? (5.2 * pillScale) : 6.5;
         orbitAddonHtml = `
-          <circle cx="0" cy="0" r="${(r + 6.5).toFixed(1)}" fill="none" stroke="rgba(52, 211, 153, 0.72)" stroke-width="1.65" stroke-dasharray="5 3" class="ready-halo-pulse" pointer-events="none" />
-          <g transform="translate(${(r * 0.95).toFixed(1)}, ${(-r * 0.92).toFixed(1)})" pointer-events="none">
-            <rect x="-23" y="-8.5" width="46" height="17" rx="8.5" fill="rgba(4, 34, 24, 0.95)" stroke="#34d399" stroke-width="1.2" />
-            <text x="0" y="3.4" text-anchor="middle" fill="#a7f3d0" font-size="8.8" font-weight="700">✓ 待归档</text>
+          <circle cx="0" cy="0" r="${(r + haloPad).toFixed(1)}" fill="none" stroke="rgba(52, 211, 153, 0.72)" stroke-width="${inRail ? '1.45' : '1.65'}" stroke-dasharray="5 3" class="ready-halo-pulse" pointer-events="none" />
+          <g transform="translate(${pillOffX.toFixed(1)}, ${pillOffY.toFixed(1)})" pointer-events="none">
+            <rect x="${(-pillW / 2).toFixed(1)}" y="${(-pillH / 2).toFixed(1)}" width="${pillW}" height="${pillH}" rx="${(pillH / 2).toFixed(1)}" fill="rgba(4, 34, 24, 0.95)" stroke="#34d399" stroke-width="1.15" />
+            <text x="0" y="${(pillFont * 0.38).toFixed(1)}" text-anchor="middle" fill="#a7f3d0" font-size="${pillFont}" font-weight="700">✓ 待归档</text>
           </g>
         `;
       } else if (isBlocked) {
@@ -4006,16 +4322,19 @@
         `;
       }
 
-      const idSize = n.id.length > 4 ? 11 : 12.2;
-      const labelOffsetY = r + (hasWideRing ? 23 : 20);
+      const baseIdSize = n.id.length > 4 ? 11 : 12.2;
+      const idSize = inRail ? Number((baseIdSize * Math.max(0.84, railScale)).toFixed(1)) : baseIdSize;
+      const labelFontSize = inRail ? (railScale <= 0.85 ? 11.2 : 11.8) : 12.2;
+      const labelOffsetY = r + (inRail ? (hasWideRing ? 19.5 : 17.5) : (hasWideRing ? 23 : 20));
       const labelFill = isReady ? '#a7f3d0' : (isRescue ? '#fde68a' : (isQueued ? '#fde68a' : (isBlocked ? '#fecdd3' : '#f8fafc')));
       const waitHint = (isQueued && n.dependsOn && n.dependsOn.length) ? `等 ${n.dependsOn.join('+')}` : '';
 
       return `
         <g
-          class="tree-node planet-node ${isReady ? 'ready-archive-node' : ''} ${isQueued ? 'queued-node' : ''} ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
+          class="tree-node planet-node ${isReady ? 'ready-archive-node' : ''} ${inRail ? 'done-rail-node' : ''} ${isQueued ? 'queued-node' : ''} ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
           data-node-id="${escHtml(n.id)}"
           data-state="${escHtml(n.taskState)}"
+          data-in-rail="${inRail ? 'true' : 'false'}"
           data-model="${escHtml(spec.normalizedModel || n.normalizedModel || '')}"
           data-palette="${escHtml(spec.paletteKey)}"
           tabindex="0"
@@ -4038,14 +4357,14 @@
                 <circle cx="0" cy="0" r="${(r * 0.60).toFixed(1)}" fill="rgba(2, 5, 16, 0.44)" pointer-events="none" />
                 ${isSelected ? `<circle cx="0" cy="0" r="${(r + 3.5).toFixed(1)}" fill="none" stroke="${rimColor}" stroke-width="1.9" opacity="0.92" pointer-events="none" />` : ''}
                 <text
-                  x="0" y="4.3" text-anchor="middle" fill="#ffffff" stroke="rgba(2, 5, 16, 0.95)" stroke-width="3.4" paint-order="stroke"
+                  x="0" y="${(idSize * 0.35).toFixed(1)}" text-anchor="middle" fill="#ffffff" stroke="rgba(2, 5, 16, 0.95)" stroke-width="3.2" paint-order="stroke"
                   font-size="${idSize}" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
                 >${escHtml(n.id)}</text>
               </g>
             </g>
 
             <g class="node-label-group">
-              <text x="0" y="${labelOffsetY.toFixed(1)}" text-anchor="middle" fill="${labelFill}" stroke="rgba(2, 4, 12, 0.96)" stroke-width="4.2" paint-order="stroke" font-size="12.2" font-weight="600">${escHtml(n.label)}</text>
+              <text x="0" y="${labelOffsetY.toFixed(1)}" text-anchor="middle" fill="${labelFill}" stroke="rgba(2, 4, 12, 0.96)" stroke-width="4.0" paint-order="stroke" font-size="${labelFontSize}" font-weight="600">${escHtml(n.label)}</text>
               ${waitHint ? `
                 <text x="0" y="${(labelOffsetY + 14).toFixed(1)}" text-anchor="middle" fill="rgba(252, 211, 77, 0.88)" stroke="rgba(2, 4, 12, 0.95)" stroke-width="3.2" paint-order="stroke" font-size="9.8" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escHtml(waitHint)}</text>
               ` : ''}
@@ -4120,8 +4439,9 @@
           rect = { x0: c.x - 82, y0: c.y + c.r + 24, x1: c.x + 82, y1: c.y + c.r + 60 };
         } else {
           const waitHint = (c.taskState === 'queued' && c.dependsOn && c.dependsOn.length) ? `等 ${c.dependsOn.join('+')}` : '';
-          const halfW = Math.max(estimateTextHalfW(c.label, 12.2), waitHint ? estimateTextHalfW(waitHint, 9.8) : 0);
-          rect = { x0: c.x - halfW - 8, y0: c.y + c.r + 2, x1: c.x + halfW + 8, y1: c.y + c.r + (waitHint ? 42 : 36) };
+          const fontSz = c.inDoneRail ? ((c.railScale || 1) <= 0.85 ? 11.2 : 11.8) : 12.2;
+          const halfW = Math.max(estimateTextHalfW(c.label, fontSz), waitHint ? estimateTextHalfW(waitHint, 9.8) : 0);
+          rect = { x0: c.x - halfW - 8, y0: c.y + c.r + 2, x1: c.x + halfW + 8, y1: c.y + c.r + (waitHint ? 42 : (c.inDoneRail ? 30 : 36)) };
         }
         obstacles.push({ id: c.id, x: c.x, y: c.y, r: c.r, obsR, rect });
       }
@@ -4333,6 +4653,14 @@
           laneXs.push((clusterXs[i] + clusterXs[i + 1]) * 0.5 + jitter * 0.5);
         }
       }
+      // Dedicated divider corridor lanes when the Right Completed Rail is active
+      if (viewport && Number.isFinite(viewport.dividerX)) {
+        const dxDiv = viewport.dividerX;
+        for (const off of [0, -14, 14]) {
+          const lx = Math.max(20, Math.min(W - 20, dxDiv + off + jitter * 0.4));
+          laneXs.push(lx);
+        }
+      }
       // Outer left/right viewport gutters (>= 18px inside viewport)
       for (const gx of [22 + Math.max(0, jitter), 34 + jitter * 0.5, W - 22 + Math.min(0, jitter), W - 34 + jitter * 0.5]) {
         laneXs.push(Math.max(19, Math.min(W - 19, gx)));
@@ -4516,7 +4844,11 @@
       const edgeMarkup = [];
       const routeStats = [];
       const routedRoutes = [];
-      const viewportBox = { width: scene.width, height: scene.height };
+      const viewportBox = {
+        width: scene.width,
+        height: scene.height,
+        dividerX: scene.doneRail ? scene.doneRail.dividerX : undefined,
+      };
       let edgeIdx = 0;
       for (const e of scene.edges) {
         const a = scene.nodes.get(e.from);
@@ -4605,6 +4937,8 @@
           r: n.r,
           band: typeof n.band === 'number' ? n.band : null,
           subRow: typeof n.subRow === 'number' ? n.subRow : null,
+          inDoneRail: Boolean(n.inDoneRail),
+          railScale: n.railScale || 1,
           taskState: n.taskState,
           model: n.model || '',
           normalizedModel: n.normalizedModel || '',
@@ -4652,12 +4986,76 @@
           routedCrossings,
           totalWireDx: scene.layoutMeta ? scene.layoutMeta.totalWireDx : 0,
           sweepsRun: scene.layoutMeta ? scene.layoutMeta.sweepsRun : 0,
+          doneRail: scene.doneRail ? {
+            active: true,
+            railX: scene.doneRail.railX,
+            dividerX: scene.doneRail.dividerX,
+            mainCenterX: scene.doneRail.mainCenterX,
+            totalCount: scene.doneRail.totalCount,
+            visibleCount: scene.doneRail.visibleCount,
+            page: scene.doneRail.page,
+            totalPages: scene.doneRail.totalPages,
+            railScale: scene.doneRail.railScale,
+          } : {
+            active: false,
+            railX: null,
+            dividerX: null,
+            mainCenterX: Math.round(scene.width / 2),
+            totalCount: 0,
+            visibleCount: 0,
+            page: 0,
+            totalPages: 1,
+            railScale: 1,
+          },
         },
         nodes: debugNodes,
         nodeSpecs: debugNodeSpecs,
         visibleModels: Array.from(visibleModelCounts.values()).sort((a, b) => (b.count - a.count) || a.normalizedModel.localeCompare(b.normalizedModel)),
         routes: window.__COSMOS_ROUTES__,
       };
+
+      // Understated translucent Right Completed Rail constellation divider & micro-pill header
+      let doneRailMarkup = '';
+      if (scene.doneRail && scene.doneRail.active) {
+        const dr = scene.doneRail;
+        edgeDefs.push(`
+          <linearGradient id="done-rail-divider-grad" gradientUnits="userSpaceOnUse" x1="${dr.dividerX}" y1="12" x2="${dr.dividerX}" y2="${scene.height - 12}">
+            <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0" />
+            <stop offset="10%" stop-color="#6ee7b7" stop-opacity="0.18" />
+            <stop offset="50%" stop-color="#6ee7b7" stop-opacity="0.14" />
+            <stop offset="90%" stop-color="#6ee7b7" stop-opacity="0.18" />
+            <stop offset="100%" stop-color="#6ee7b7" stop-opacity="0" />
+          </linearGradient>
+        `);
+        const headerLabel = `✓ 已完成 · ${dr.totalCount}`;
+        const headerHalfW = Math.max(46, Math.round(headerLabel.length * 4.5 + 14));
+        const pagerY = scene.height - 22;
+        const pagerHtml = dr.totalPages > 1 ? `
+          <g id="done-rail-pager" transform="translate(${dr.railX}, ${pagerY})">
+            <g class="rail-page-btn" data-rail-dir="-1" tabindex="0" role="button" aria-label="已完成上一页" style="cursor:pointer;opacity:${dr.page > 0 ? '0.95' : '0.35'}">
+              <rect x="-46" y="-11" width="26" height="22" rx="11" fill="rgba(4, 24, 20, 0.86)" stroke="rgba(110, 231, 183, 0.36)" stroke-width="1" />
+              <text x="-33" y="3.5" text-anchor="middle" fill="#a7f3d0" font-size="10" font-weight="700">▴</text>
+            </g>
+            <text x="0" y="3.5" text-anchor="middle" fill="#a7f3d0" font-size="10" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${dr.page + 1}/${dr.totalPages}</text>
+            <g class="rail-page-btn" data-rail-dir="1" tabindex="0" role="button" aria-label="已完成下一页" style="cursor:pointer;opacity:${dr.page < dr.totalPages - 1 ? '0.95' : '0.35'}">
+              <rect x="20" y="-11" width="26" height="22" rx="11" fill="rgba(4, 24, 20, 0.86)" stroke="rgba(110, 231, 183, 0.36)" stroke-width="1" />
+              <text x="33" y="3.5" text-anchor="middle" fill="#a7f3d0" font-size="10" font-weight="700">▾</text>
+            </g>
+          </g>
+        ` : '';
+        doneRailMarkup = `
+          <g id="done-rail-chrome">
+            <line x1="${dr.dividerX}" y1="12" x2="${dr.dividerX}" y2="${scene.height - 12}" stroke="url(#done-rail-divider-grad)" stroke-width="1.15" stroke-dasharray="3 6" pointer-events="none" />
+            <circle cx="${dr.dividerX}" cy="24" r="1.8" fill="rgba(110, 231, 183, 0.32)" pointer-events="none" />
+            <circle cx="${dr.dividerX}" cy="${scene.height - 24}" r="1.8" fill="rgba(110, 231, 183, 0.32)" pointer-events="none" />
+            <g id="done-rail-header" transform="translate(${dr.railX}, ${dr.headerY})" pointer-events="none">
+              <rect x="${-headerHalfW}" y="-10" width="${headerHalfW * 2}" height="20" rx="10" fill="rgba(4, 26, 20, 0.78)" stroke="rgba(110, 231, 183, 0.30)" stroke-width="0.95" />
+              <text x="0" y="3.4" text-anchor="middle" fill="#a7f3d0" font-size="10.2" font-weight="600" letter-spacing="0.02em">${headerLabel}</text>
+            </g>
+            ${pagerHtml}
+          </g>
+        `;
+      }
 
       const nodeMarkup = [];
       for (const n of scene.nodes.values()) {
@@ -4667,8 +5065,24 @@
       }
 
       const finalDefs = defs.replace('</defs>', `${edgeDefs.join('')}</defs>`);
-      svg.innerHTML = `${finalDefs}<g id="tree-camera"><g id="edge-layer" mask="url(#edge-cutout-mask)">${edgeMarkup.join('')}</g><g id="node-layer">${nodeMarkup.join('')}</g></g>`;
+      svg.innerHTML = `${finalDefs}<g id="tree-camera">${doneRailMarkup}<g id="edge-layer" mask="url(#edge-cutout-mask)">${edgeMarkup.join('')}</g><g id="node-layer">${nodeMarkup.join('')}</g></g>`;
       applyCameraTransform();
+
+      svg.querySelectorAll('.rail-page-btn').forEach(btn => {
+        const step = (ev) => {
+          ev.stopPropagation();
+          if (!currentScene || !currentScene.doneRail) return;
+          const dir = parseInt(btn.getAttribute('data-rail-dir') || '0', 10);
+          const nextPage = Math.max(0, Math.min(currentScene.doneRail.totalPages - 1, state.railPage + dir));
+          if (nextPage !== state.railPage) {
+            state.railPage = nextPage;
+            render();
+            wakeLoop(500);
+          }
+        };
+        btn.addEventListener('click', step);
+        btn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') step(ev); });
+      });
 
       svg.querySelectorAll('.tree-node').forEach(el => {
         const nid = el.getAttribute('data-node-id');
@@ -5955,12 +6369,11 @@
 
     const reportViewerState = {
       nodeId: null,
-      activeTab: 'terminal', // 'report' | 'terminal'
+      activeTab: 'report', // 'report' | 'details'
       rawMarkdown: '',
       kind: null, // 'report' | 'brief' | null
       filename: null,
       loadedForId: null,
-      expanded: false,
       abortCtrl: null,
       seq: 0,
     };
@@ -6147,47 +6560,112 @@
     }
 
     function buildStaticDemoReport(n) {
-      const st = n.taskState === 'ready_archive' ? 'DONE (Ready to Archive)' : (n.badge || n.taskState || 'DONE');
+      const st = n.taskState === 'ready_archive' ? 'DONE (待归档)' : (n.taskState === 'archived' ? 'ARCHIVED (已归档)' : (n.badge || n.taskState || 'DONE'));
+      const spec = getNodePlanetSpec(n);
       return [
-        `# ${n.id} · ${n.label || n.task}`,
+        `# ${n.id} · ${n.zhTitle || n.task || n.label}`,
         '',
         `> 演示模式成果报告（本地运行 \`serve_board.py\` 后将自动按需加载 \`report_${String(n.id || '').toLowerCase()}*.md\` 或 \`brief_${String(n.id || '').toLowerCase()}*.md\`）`,
         '',
-        '## 执行摘要',
+        '## 1. 执行摘要',
         '',
         '| 字段 | 内容 |',
         '| :--- | :--- |',
         `| Worker ID | \`${n.id}\` |`,
-        `| 模型 | ${shortModel(n.model)} |`,
+        `| 模型与行星物种 | \`${shortModel(n.model)}\` · ${spec.speciesName || '系外行星'} |`,
         `| 目标仓库 | \`${n.target || '-'}\` |`,
         `| 当前状态 | **${st}** |`,
+        `| 更新时间 | ${n.time || 'Demo'} |`,
         '',
-        '## 关键产出',
+        '## 2. 关键产出与变更',
+        '',
         `- **任务目标**：${n.task || n.label}`,
-        `- **最新进展**：${n.notes || '已通过静态校验并就绪。'}`,
+        `- **产出说明**：${n.notes || '已通过静态校验与自动化验证并就绪。'}`,
+        '- **视图架构**：所有已完成待归档星体统一收束至右侧垂直星轨，主星域专注于进行中与排队任务。',
+        '- **全页阅读体验**：打开已完成星体默认直接进入整页可滚动 Markdown 成果报告，元信息与终端日志收纳在「详情与终端」标签页。',
+        '',
+        '## 3. 本地实时运行方式',
         '',
         '```bash',
-        `python3 board/scripts/serve_board.py --board scratch/BOARD.md --port 4177`,
+        'python3 board/scripts/serve_board.py --board examples/BOARD.md --port 4177',
         '```',
+        '',
+        '## 4. 验证检查清单',
+        '',
+        '1. 3D WebGL 深空星域与模型行星物种确定性一致。',
+        '2. 依赖连线绕障且无星体穿透。',
+        '3. 点击底部「归档并吸入黑洞」可触发引力螺旋吸入动画。',
       ].join('\n');
     }
 
+    function buildStructuredFallbackReport(n) {
+      const st = n.taskState === 'ready_archive' ? '✓ 已完成 · 待归档' : (n.taskState === 'archived' ? '已归档（黑洞）' : (n.badge || n.taskState || ''));
+      const spec = getNodePlanetSpec(n);
+      const isCompleted = n.taskState === 'ready_archive' || n.taskState === 'archived';
+      return [
+        `# ${n.id} · ${n.zhTitle || n.task || n.label}`,
+        '',
+        isCompleted
+          ? '> 未找到独立 `.md` 报告文件，以下展示该任务的完整记录摘要；可切换至「📋 详情与终端」查看终端输出与元数据。'
+          : '> 当前任务尚无独立 `.md` 简报或报告文件，可切换至「📋 详情与终端」查看实时终端输出。',
+        '',
+        '## 任务概览',
+        '',
+        '| 字段 | 内容 |',
+        '| :--- | :--- |',
+        `| 状态 | **${st}** |`,
+        `| 模型 | \`${shortModel(n.model)}\` (${spec.speciesName || ''}) |`,
+        `| 目标 | \`${n.target || '-'}\` |`,
+        `| 更新时间 | ${n.time || '-'} |`,
+        '',
+        '## 最新状态 / 产出摘要',
+        '',
+        n.notes ? String(n.notes) : '暂无额外产出说明。',
+      ].join('\n');
+    }
+
+    function updateReportPathMeta(text) {
+      const row = document.getElementById('modal-report-path-row');
+      const metaEl = document.getElementById('modal-report-meta');
+      if (!row || !metaEl) return;
+      if (text) {
+        metaEl.textContent = text;
+        row.classList.remove('hidden');
+        row.classList.add('flex');
+      } else {
+        metaEl.textContent = '';
+        row.classList.add('hidden');
+        row.classList.remove('flex');
+      }
+    }
+
     function setModalInspectorTab(tabName, opts = {}) {
-      const nextTab = tabName === 'report' ? 'report' : 'terminal';
+      const nextTab = tabName === 'report' ? 'report' : 'details';
       reportViewerState.activeTab = nextTab;
 
       const tabRep = document.getElementById('tab-modal-report');
-      const tabTerm = document.getElementById('tab-modal-terminal');
-      const panRep = document.getElementById('panel-modal-report');
-      const panTerm = document.getElementById('panel-modal-terminal');
-      if (tabRep && tabTerm && panRep && panTerm) {
-        const isRep = nextTab === 'report';
+      const tabDet = document.getElementById('tab-modal-details');
+      const paneRep = document.getElementById('modal-pane-report');
+      const paneDet = document.getElementById('modal-pane-details');
+      const repTools = document.getElementById('modal-report-tools');
+      const detTools = document.getElementById('modal-details-tools');
+
+      const isRep = nextTab === 'report';
+      if (tabRep && tabDet) {
         tabRep.classList.toggle('is-active', isRep);
         tabRep.setAttribute('aria-selected', isRep ? 'true' : 'false');
-        tabTerm.classList.toggle('is-active', !isRep);
-        tabTerm.setAttribute('aria-selected', !isRep ? 'true' : 'false');
-        panRep.classList.toggle('hidden', !isRep);
-        panTerm.classList.toggle('hidden', isRep);
+        tabDet.classList.toggle('is-active', !isRep);
+        tabDet.setAttribute('aria-selected', !isRep ? 'true' : 'false');
+      }
+      if (paneRep && paneDet) {
+        paneRep.classList.toggle('hidden', !isRep);
+        paneDet.classList.toggle('hidden', isRep);
+      }
+      if (repTools && detTools) {
+        repTools.classList.toggle('hidden', !isRep);
+        repTools.classList.toggle('flex', isRep);
+        detTools.classList.toggle('hidden', isRep);
+        detTools.classList.toggle('flex', !isRep);
       }
 
       if (opts.skipSync) return;
@@ -6198,10 +6676,10 @@
 
       if (nextTab === 'report') {
         stopLogPolling();
-        updateLogLiveBadge(false);
+        updateLogLiveBadge(false, isNodeLogActive(n));
         if (window.__COSMOS_LIVE_MODE__) {
           if (reportViewerState.loadedForId !== n.id || opts.forceFetch) {
-            fetchNodeReport(n.id, { fallbackToTerminal: false });
+            fetchNodeReport(n.id);
           }
         } else {
           renderStaticDemoReportPanel(n);
@@ -6213,26 +6691,19 @@
 
     function renderStaticDemoReportPanel(n) {
       const bodyEl = document.getElementById('modal-report-body');
-      const metaEl = document.getElementById('modal-report-meta');
-      const kindBadge = document.getElementById('modal-report-kind-badge');
       const md = buildStaticDemoReport(n);
       reportViewerState.nodeId = n.id;
       reportViewerState.loadedForId = n.id;
       reportViewerState.rawMarkdown = md;
       reportViewerState.kind = (n.taskState === 'ready_archive' || n.taskState === 'archived') ? 'report' : 'brief';
       reportViewerState.filename = `${reportViewerState.kind}_${String(n.id || 'demo').toLowerCase()}.md`;
-      if (kindBadge) {
-        const isBrief = reportViewerState.kind === 'brief';
-        kindBadge.classList.toggle('hidden', !isBrief);
-      }
-      if (metaEl) metaEl.textContent = `${reportViewerState.filename} · 演示模式`;
+      updateReportPathMeta(`${reportViewerState.filename} · 演示模式`);
       if (bodyEl) {
-        bodyEl.classList.toggle('is-expanded', reportViewerState.expanded);
         bodyEl.innerHTML = renderSafeMarkdown(md);
       }
     }
 
-    async function fetchNodeReport(nodeId, opts = {}) {
+    async function fetchNodeReport(nodeId) {
       if (!window.__COSMOS_LIVE_MODE__ || !nodeId) return;
       const modal = document.getElementById('node-modal');
       if (!modal || modal.classList.contains('hidden') || state.selectedId !== nodeId) return;
@@ -6243,10 +6714,8 @@
       reportViewerState.abortCtrl = ctrl;
 
       const bodyEl = document.getElementById('modal-report-body');
-      const metaEl = document.getElementById('modal-report-meta');
-      const kindBadge = document.getElementById('modal-report-kind-badge');
       if (bodyEl && reportViewerState.loadedForId !== nodeId) {
-        bodyEl.innerHTML = '<div class="text-xs text-slate-400 py-4 text-center">加载 Markdown 报告中...</div>';
+        bodyEl.innerHTML = '<div class="text-sm text-slate-400 py-8 text-center">加载 Markdown 报告中...</div>';
       }
 
       try {
@@ -6264,35 +6733,37 @@
         reportViewerState.filename = data.filename || null;
         reportViewerState.rawMarkdown = String(data.markdown || '');
 
-        if (kindBadge) {
-          kindBadge.classList.toggle('hidden', data.kind !== 'brief');
+        const tabLabelEl = document.getElementById('tab-modal-report-label');
+        if (tabLabelEl && data.kind === 'brief') {
+          tabLabelEl.textContent = '📄 任务简报';
+        } else if (tabLabelEl && data.kind === 'report') {
+          tabLabelEl.textContent = '📄 成果报告';
         }
 
         if (data.markdown && data.markdown.trim()) {
-          if (metaEl) {
-            const sz = formatLogBytes(data.size_bytes || data.markdown.length);
-            const trunc = data.truncated ? ' · 已截断至256KB' : '';
-            metaEl.textContent = `${data.filename || 'report.md'} · ${sz} · ${data.updated_at || ''}${trunc}`;
-          }
+          const sz = formatLogBytes(data.size_bytes || data.markdown.length);
+          const trunc = data.truncated ? ' · 已截断至256KB' : '';
+          updateReportPathMeta(`${data.filename || 'report.md'} · ${sz}${data.updated_at ? ` · ${data.updated_at}` : ''}${trunc}`);
           if (bodyEl) {
-            bodyEl.classList.toggle('is-expanded', reportViewerState.expanded);
             bodyEl.innerHTML = renderSafeMarkdown(data.markdown);
           }
         } else {
-          if (metaEl) metaEl.textContent = '未发现 .md 报告或简报';
+          // Graceful fallback: stay on Tab 1 and render structured summary/notes cleanly!
+          const { dir } = buildFullNodeDirectory();
+          const n = dir.get(nodeId);
+          updateReportPathMeta('未发现独立 .md 文件（已展示任务记录摘要）');
           if (bodyEl) {
-            bodyEl.innerHTML = '<div class="text-xs text-slate-400 py-6 text-center">当前任务尚无 <code class="md-code">report_*.md</code> 或 <code class="md-code">brief_*.md</code>，可切换至 <span class="font-mono text-slate-200">&gt;_ 终端输出</span> 查看实时日志。</div>';
-          }
-          if (opts.fallbackToTerminal) {
-            setModalInspectorTab('terminal');
+            const fallbackMd = n ? buildStructuredFallbackReport(n) : '> 当前任务尚无独立 Markdown 报告。';
+            reportViewerState.rawMarkdown = fallbackMd;
+            bodyEl.innerHTML = renderSafeMarkdown(fallbackMd);
           }
         }
       } catch (err) {
         if (err && err.name === 'AbortError') return;
         if (seq !== reportViewerState.seq || state.selectedId !== nodeId || modal.classList.contains('hidden')) return;
-        if (metaEl) metaEl.textContent = '报告读取失败';
+        updateReportPathMeta('报告读取失败');
         if (bodyEl) {
-          bodyEl.innerHTML = `<div class="text-xs text-rose-300 py-4 text-center">报告加载失败：${escHtml(err && err.message ? err.message : 'network error')}</div>`;
+          bodyEl.innerHTML = `<div class="text-sm text-rose-300 py-6 text-center">报告加载失败：${escHtml(err && err.message ? err.message : 'network error')}</div>`;
         }
       } finally {
         if (reportViewerState.abortCtrl === ctrl) {
@@ -6302,13 +6773,19 @@
     }
 
     function syncModalInspector(n, isInitialOpen) {
-      const sec = document.getElementById('modal-terminal-section');
-      const repBody = document.getElementById('modal-report-body');
-      const repExpBtn = document.getElementById('btn-report-expand');
-      if (!sec) return;
+      const card = document.getElementById('modal-card');
+      const tabbar = document.getElementById('modal-tabbar');
+      const paneRep = document.getElementById('modal-pane-report');
+      const paneDet = document.getElementById('modal-pane-details');
+      const termSec = document.getElementById('modal-terminal-section');
 
       if (!n || n.virtual) {
-        sec.classList.add('hidden');
+        if (card) card.classList.add('is-virtual');
+        if (tabbar) tabbar.classList.add('hidden');
+        if (paneRep) paneRep.classList.add('hidden');
+        if (paneDet) paneDet.classList.remove('hidden');
+        if (termSec) termSec.classList.add('hidden');
+        updateReportPathMeta('');
         stopLogPolling();
         stopReportFetch();
         terminalLogState.nodeId = null;
@@ -6318,9 +6795,15 @@
         return;
       }
 
-      sec.classList.remove('hidden');
-      if (repBody) repBody.classList.toggle('is-expanded', reportViewerState.expanded);
-      if (repExpBtn) repExpBtn.textContent = reportViewerState.expanded ? '收起' : '展开';
+      if (card) card.classList.remove('is-virtual');
+      if (tabbar) tabbar.classList.remove('hidden');
+      if (termSec) termSec.classList.remove('hidden');
+
+      const isCompleted = n.taskState === 'ready_archive' || n.taskState === 'archived';
+      const tabLabelEl = document.getElementById('tab-modal-report-label');
+      if (tabLabelEl) {
+        tabLabelEl.textContent = isCompleted ? '📄 成果报告' : '📄 任务简报';
+      }
 
       if (isInitialOpen || reportViewerState.nodeId !== n.id) {
         reportViewerState.nodeId = n.id;
@@ -6328,27 +6811,31 @@
         reportViewerState.rawMarkdown = '';
         reportViewerState.kind = null;
         reportViewerState.filename = null;
-        const kindBadge = document.getElementById('modal-report-kind-badge');
-        if (kindBadge) kindBadge.classList.add('hidden');
+        updateReportPathMeta('');
+        if (paneRep) paneRep.scrollTop = 0;
+        if (paneDet) paneDet.scrollTop = 0;
 
-        const isCompleted = n.taskState === 'ready_archive' || n.taskState === 'archived';
         if (isCompleted) {
+          // DONE / ARCHIVED ALWAYS defaults to Tab 1 (Full-Page Scrollable Markdown Report)
           setModalInspectorTab('report', { skipSync: true });
           stopLogPolling();
-          updateLogLiveBadge(false);
+          updateLogLiveBadge(false, false);
           if (window.__COSMOS_LIVE_MODE__) {
-            fetchNodeReport(n.id, { fallbackToTerminal: true });
+            fetchNodeReport(n.id);
           } else {
             renderStaticDemoReportPanel(n);
           }
         } else {
-          setModalInspectorTab('terminal', { skipSync: true });
+          // RUNNING / RESCUE / QUEUED / BLOCKED defaults to Tab 2 (Details + Live Terminal Output)
+          setModalInspectorTab('details', { skipSync: true });
           syncModalLogLifecycle(n, true);
         }
       } else {
-        // Live SSE update while modal is already open
-        if (reportViewerState.activeTab === 'terminal') {
+        // Live SSE update while modal is already open: preserve current tab & scroll position
+        if (reportViewerState.activeTab === 'details') {
           syncModalLogLifecycle(n, false);
+        } else {
+          updateLogLiveBadge(false, isNodeLogActive(n));
         }
       }
     }
@@ -6384,17 +6871,22 @@
       }
     }
 
-    function updateLogLiveBadge(isLivePolling) {
-      const badgeEl = document.getElementById('modal-log-live-badge');
-      const dotEl = document.getElementById('modal-log-live-dot');
-      const lblEl = document.getElementById('modal-log-live-label');
-      if (!badgeEl || !dotEl || !lblEl) return;
+    function updateLogLiveBadge(isLivePolling, showOnTab = isLivePolling) {
+      const tabBadge = document.getElementById('modal-log-live-badge');
+      if (tabBadge) {
+        const showLivePill = Boolean(window.__COSMOS_LIVE_MODE__ && (isLivePolling || showOnTab));
+        tabBadge.classList.toggle('hidden', !showLivePill);
+      }
+      const pillEl = document.getElementById('modal-log-status-pill');
+      const dotEl = document.getElementById('modal-log-status-dot');
+      const lblEl = document.getElementById('modal-log-status-label');
+      if (!pillEl || !dotEl || !lblEl) return;
       if (isLivePolling) {
-        badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-emerald-400/50 bg-emerald-950/60 text-emerald-200';
+        pillEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-emerald-400/50 bg-emerald-950/60 text-emerald-200';
         dotEl.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 dot-pulse';
         lblEl.textContent = 'LIVE';
       } else {
-        badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-slate-500/40 bg-slate-900/80 text-slate-300';
+        pillEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-slate-500/40 bg-slate-900/80 text-slate-300';
         dotEl.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
         lblEl.textContent = 'STATIC';
       }
@@ -6548,7 +7040,6 @@
     function syncModalLogLifecycle(n, isInitialOpen) {
       const sec = document.getElementById('modal-terminal-section');
       const pre = document.getElementById('modal-log-pre');
-      const expBtn = document.getElementById('btn-log-expand');
       if (!sec || !pre) return;
 
       if (!n || n.virtual) {
@@ -6560,20 +7051,18 @@
       }
 
       sec.classList.remove('hidden');
-      pre.classList.toggle('is-expanded', terminalLogState.expanded);
-      if (expBtn) expBtn.textContent = terminalLogState.expanded ? '收起' : '展开';
 
       if (!window.__COSMOS_LIVE_MODE__) {
         stopLogPolling();
         terminalLogState.nodeId = n.id;
-        updateLogLiveBadge(false);
+        updateLogLiveBadge(false, false);
         renderStaticTerminalSnippet(n);
         return;
       }
 
       const active = isNodeLogActive(n);
       const shouldPoll = active && !document.hidden;
-      updateLogLiveBadge(shouldPoll);
+      updateLogLiveBadge(shouldPoll, active);
 
       if (isInitialOpen || terminalLogState.nodeId !== n.id) {
         stopLogPolling();
@@ -6606,7 +7095,17 @@
       const n = dir.get(id);
       if (!n) return false;
 
-      document.getElementById('modal-id').textContent = `${n.id} · ${n.label}`;
+      const spec = getNodePlanetSpec(n);
+      const headerSwatch = document.getElementById('modal-planet-swatch');
+      const detailSwatch = document.getElementById('modal-details-planet-swatch');
+      if (headerSwatch) headerSwatch.innerHTML = buildModelSwatchSvg(spec, 'mh-sw');
+      if (detailSwatch) detailSwatch.innerHTML = buildModelSwatchSvg(spec, 'md-sw');
+
+      // Zone 1: Slim header (ID badge + concise title ONLY)
+      document.getElementById('modal-id').textContent = n.id;
+      document.getElementById('modal-title').textContent = n.zhTitle || n.task || n.label;
+
+      // Zone 3 Tab 2: Full metadata details
       const stEl = document.getElementById('modal-status');
       const stCls = n.taskState === 'blocked' ? 'status-blocked'
         : n.isRescue ? 'status-rescue'
@@ -6621,9 +7120,12 @@
 
       document.getElementById('modal-project').textContent = n.project || 'Worker';
       document.getElementById('modal-time').textContent = n.time ? `更新 ${n.time}` : '';
-      document.getElementById('modal-title').textContent = n.zhTitle || n.task;
-      document.getElementById('modal-summary').textContent = n.desc || n.task;
-      document.getElementById('modal-model').textContent = shortModel(n.model);
+      document.getElementById('modal-summary').textContent = n.desc || n.task || n.label;
+      document.getElementById('modal-model').textContent = spec.displayName || shortModel(n.model);
+      const speciesEl = document.getElementById('modal-species');
+      if (speciesEl) {
+        speciesEl.textContent = `${spec.speciesName || '系外行星'}${spec.hasRing ? ' · 星环' : ''}`;
+      }
       document.getElementById('modal-target').textContent = n.target || '-';
       document.getElementById('modal-notes').innerHTML = n.notes
         ? linkifyNotes(n.notes)
@@ -6664,17 +7166,17 @@
         relEl.classList.remove('flex');
       }
 
-      // Action bar: Archive CTA for ready_archive, Unarchive button for archived remnants
+      // Action bar: Slim sticky footer shown ONLY when actionable
       const actEl = document.getElementById('modal-actions');
       if (!n.virtual && n.taskState === 'ready_archive') {
         actEl.innerHTML = `
-          <span class="text-[11px] text-emerald-200/85">已验收？点击后将此行星吸入黑洞归档</span>
+          <span class="text-[11px] text-emerald-200/85">已验收？将此行星归档并吸入黑洞</span>
           <button
             id="btn-modal-archive"
             type="button"
             data-archive-id="${escHtml(n.id)}"
-            class="px-4 py-2 rounded-xl text-xs font-bold archive-cta transition-all cursor-pointer"
-          >归档并吸入黑洞 ✦</button>
+            class="px-3.5 py-1.5 rounded-xl text-xs font-bold archive-cta transition-all cursor-pointer whitespace-nowrap"
+          >✓ 归档并吸入黑洞</button>
         `;
         actEl.classList.remove('hidden');
         actEl.classList.add('flex');
@@ -7304,8 +7806,33 @@
     document.getElementById('toggle-done-pill').addEventListener('click', () => { state.listDoneCollapsed = !state.listDoneCollapsed; renderListView(); });
 
     const svgEl = document.getElementById('tech-tree-svg');
+    let railWheelCooldown = 0;
     svgEl.addEventListener('wheel', (ev) => {
       ev.preventDefault();
+      // If hovering over the overflowed Right Completed Rail (> 8 DONE stars), scroll flips rail pages cleanly
+      if (currentScene && currentScene.doneRail && currentScene.doneRail.totalPages > 1) {
+        const ctmRail = svgEl.getScreenCTM();
+        if (ctmRail) {
+          const ptR = svgEl.createSVGPoint();
+          ptR.x = ev.clientX; ptR.y = ev.clientY;
+          const svgPtR = ptR.matrixTransform(ctmRail.inverse());
+          const camX = (svgPtR.x - camera.tx) / Math.max(0.01, camera.scale);
+          if (camX >= currentScene.doneRail.dividerX) {
+            const nowMs = performance.now();
+            if (nowMs - railWheelCooldown > 220 && Math.abs(ev.deltaY) >= 4) {
+              railWheelCooldown = nowMs;
+              const dir = ev.deltaY > 0 ? 1 : -1;
+              const nextPage = Math.max(0, Math.min(currentScene.doneRail.totalPages - 1, state.railPage + dir));
+              if (nextPage !== state.railPage) {
+                state.railPage = nextPage;
+                render();
+                wakeLoop(450);
+              }
+            }
+            return;
+          }
+        }
+      }
       const factor = ev.deltaY < 0 ? 1.1 : 0.91;
       const nextScale = Math.max(0.55, Math.min(2.6, camera.scale * factor));
       const ctm = svgEl.getScreenCTM();
@@ -7355,11 +7882,15 @@
     document.getElementById('modal-close').addEventListener('click', closeNodeModal);
     document.getElementById('node-modal').addEventListener('click', (ev) => { if (ev.target.id === 'node-modal') closeNodeModal(); });
     document.getElementById('tab-modal-report').addEventListener('click', () => setModalInspectorTab('report'));
-    document.getElementById('tab-modal-terminal').addEventListener('click', () => setModalInspectorTab('terminal'));
+    document.getElementById('tab-modal-details').addEventListener('click', () => setModalInspectorTab('details'));
     document.getElementById('btn-report-refresh').addEventListener('click', () => {
       if (!state.selectedId) return;
       if (window.__COSMOS_LIVE_MODE__) {
-        fetchNodeReport(state.selectedId, { fallbackToTerminal: false });
+        fetchNodeReport(state.selectedId);
+      } else {
+        const { dir } = buildFullNodeDirectory();
+        const n = dir.get(state.selectedId);
+        if (n && !n.virtual) renderStaticDemoReportPanel(n);
       }
     });
     document.getElementById('btn-report-copy').addEventListener('click', async () => {
@@ -7369,13 +7900,6 @@
       try { await navigator.clipboard.writeText(txt); btn.textContent = '✓ 已复制'; }
       catch (_) { btn.textContent = '复制失败'; }
       setTimeout(() => { btn.textContent = '复制原文'; }, 1400);
-    });
-    document.getElementById('btn-report-expand').addEventListener('click', () => {
-      reportViewerState.expanded = !reportViewerState.expanded;
-      const body = document.getElementById('modal-report-body');
-      const btn = document.getElementById('btn-report-expand');
-      if (body) body.classList.toggle('is-expanded', reportViewerState.expanded);
-      if (btn) btn.textContent = reportViewerState.expanded ? '收起' : '展开';
     });
     document.getElementById('btn-log-refresh').addEventListener('click', () => {
       if (!state.selectedId) return;
@@ -7390,14 +7914,7 @@
       if (!txt) return;
       try { await navigator.clipboard.writeText(txt); btn.textContent = '✓ 已复制'; }
       catch (_) { btn.textContent = '复制失败'; }
-      setTimeout(() => { btn.textContent = '复制'; }, 1400);
-    });
-    document.getElementById('btn-log-expand').addEventListener('click', () => {
-      terminalLogState.expanded = !terminalLogState.expanded;
-      const pre = document.getElementById('modal-log-pre');
-      const btn = document.getElementById('btn-log-expand');
-      if (pre) pre.classList.toggle('is-expanded', terminalLogState.expanded);
-      if (btn) btn.textContent = terminalLogState.expanded ? '收起' : '展开';
+      setTimeout(() => { btn.textContent = '复制日志'; }, 1400);
     });
     document.getElementById('ota-modal-close').addEventListener('click', closeOtaModal);
     document.getElementById('ota-modal').addEventListener('click', (ev) => { if (ev.target.id === 'ota-modal') closeOtaModal(); });
@@ -7410,9 +7927,9 @@
       setTimeout(() => { btn.textContent = '复制安装链接'; }, 1600);
     });
     // Compact Discreet Model -> Planet Legend Popover (🪐 模型星体)
-    function buildModelSwatchSvg(item) {
+    function buildModelSwatchSvg(item, idPrefix = 'lg-sw') {
       const cols = item.cssColors || ['#bae6fd', '#2563eb', '#091538'];
-      const gid = `lg-sw-${safeSvgId(item.paletteKey || item.normalizedModel)}`;
+      const gid = `${idPrefix}-${safeSvgId(item.paletteKey || item.normalizedModel || 'planet')}`;
       const ringSvg = item.hasRing ? `
         <ellipse cx="14" cy="10" rx="12.2" ry="3.3" transform="rotate(-16 14 10)"
           fill="none" stroke="${escHtml(item.ringCss || cols[0])}" stroke-width="1.65" opacity="0.92" />
@@ -7515,7 +8032,20 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { closeNodeModal(); closeOtaModal(); closeModelLegendPopover(); } });
 
     // Thermal focus/visibility lifecycle: auto-freeze at 0fps when hidden or unfocused > 8s, instant wake on activity
-    window.addEventListener('resize', () => { resizeSkyCanvas(); wakeLoop(450); });
+    let resizeRelayoutTimer = null;
+    window.addEventListener('resize', () => {
+      resizeSkyCanvas();
+      wakeLoop(450);
+      if (state.view === 'tree') {
+        clearTimeout(resizeRelayoutTimer);
+        resizeRelayoutTimer = setTimeout(() => {
+          if (state.view === 'tree') {
+            render();
+            wakeLoop(450);
+          }
+        }, 70);
+      }
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         stopLogPolling();
@@ -7529,7 +8059,7 @@
       if (window.__COSMOS_LIVE_MODE__ && modal && !modal.classList.contains('hidden') && state.selectedId) {
         const { dir } = buildFullNodeDirectory();
         const n = dir.get(state.selectedId);
-        if (n && !n.virtual && reportViewerState.activeTab === 'terminal') {
+        if (n && !n.virtual && reportViewerState.activeTab === 'details') {
           syncModalLogLifecycle(n, false);
         }
       }

@@ -755,7 +755,7 @@ def sync_board(
     return payload
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Sort BOARD.md (Blocked -> Active -> Waiting -> Done) and inject JSON into board.html."
     )
@@ -780,10 +780,33 @@ def main() -> int:
         action="store_true",
         help="Overwrite board.html from board_template.html before injecting JSON",
     )
+    ap.add_argument(
+        "--archive-id",
+        action="append",
+        default=[],
+        help="Optional job ID(s) to record into board_archived.json before syncing",
+    )
+    ap.add_argument(
+        "--archive-only",
+        action="store_true",
+        help="Only mutate board_archived.json for --archive-id and exit without rendering HTML",
+    )
     ap.add_argument("--print-json", action="store_true", help="Print JSON payload to stdout")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     board_path = pathlib.Path(args.board).resolve()
+    archive_ids = [x.strip() for x in args.archive_id if x and x.strip()]
+    if archive_ids:
+        res = mutate_archived_store(board_path, add_ids=archive_ids)
+        if args.archive_only:
+            if args.print_json:
+                print(json.dumps(res, ensure_ascii=False))
+            else:
+                print(f"ARCHIVED {len(archive_ids)} id(s) (total={len(res.get('archived', []))})")
+            return 0
+    elif args.archive_only:
+        return 0
+
     html_path = pathlib.Path(args.html).resolve() if args.html else default_html_path(board_path)
     data = sync_board(
         board_path,

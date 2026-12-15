@@ -163,7 +163,11 @@ def run_process_group(cmd: list[str], cwd: pathlib.Path | str, timeout: int | fl
             signal.signal(sig, handler)
 
 
-def find_renderer(board_path: pathlib.Path, explicit_renderer: str = "") -> pathlib.Path | None:
+def find_renderer(
+    board_path: pathlib.Path,
+    explicit_renderer: str = "",
+    include_local: bool = True,
+) -> pathlib.Path | None:
     if explicit_renderer:
         cand = pathlib.Path(explicit_renderer).expanduser().resolve()
         if cand.is_file():
@@ -175,10 +179,10 @@ def find_renderer(board_path: pathlib.Path, explicit_renderer: str = "") -> path
             return cand
 
     here = pathlib.Path(__file__).resolve().parent
-    candidates = [
-        board_path.parent / "render_board.py",
-        here / "render_board.py",
-    ]
+    candidates: list[pathlib.Path] = []
+    if include_local:
+        candidates.append(board_path.parent / "render_board.py")
+    candidates.append(here / "render_board.py")
     for parent in here.parents:
         candidates.append(parent / "board" / "scripts" / "render_board.py")
     for cand in candidates:
@@ -395,18 +399,28 @@ def _is_job_superseded(board_path: pathlib.Path, supersede_key: str, job_id: str
 
 
 def _append_board_archived(board_path: pathlib.Path, job_id: str, renderer_path: str = "") -> None:
-    renderer = find_renderer(board_path, renderer_path)
+    renderer = find_renderer(board_path, renderer_path, include_local=False) or find_renderer(
+        board_path, renderer_path, include_local=True
+    )
     if renderer is not None:
         try:
-            import importlib.util
-
-            spec = importlib.util.spec_from_file_location("_render_board_mod", str(renderer))
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                if hasattr(mod, "mutate_archived_store"):
-                    mod.mutate_archived_store(board_path, add_ids=[job_id])
-                    return
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(renderer),
+                    "--board",
+                    str(board_path),
+                    "--archive-id",
+                    job_id,
+                    "--archive-only",
+                ],
+                timeout=10,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if proc.returncode == 0:
+                return
         except Exception:
             pass
     archive_path = board_path.parent / "board_archived.json"

@@ -1,8 +1,8 @@
 # Cosmic Agent Team
 
-> **Cosmic multi-agent orchestration suite:** a WebGL Gargantua Black Hole & 3D Rotating Planet live SSE dashboard (with a built-in release/OTA QR beacon), a detached self-healing Chief-of-Staff CLI worker runner, and a battle-tested `AGENTS.md` / Skill maintenance framework.
+> **Cosmic multi-agent orchestration suite:** a living low-power WebGL Gargantua Black Hole & deterministic 3D Model-Planet SSE dashboard (with a 4-state manual-archive lifecycle, full-page Markdown report & live log viewer, and built-in release/OTA QR beacon), a detached self-healing Chief-of-Staff CLI worker runner (`<= 5` parallel worktrees + atomic `wt-merge.sh` + automatic cross-model rescue), and a battle-tested `AGENTS.md` / Skill maintenance framework.
 >
-> **宇宙级多智能体编排套件：** 基于 WebGL 卡冈图雅黑洞与 3D 旋转行星的零刷新 SSE 实时任务看板（内置扫码装机信标）、脱离式自愈总管并发调度器，以及经过实战验证的 `AGENTS.md` / Skill 维护体系。
+> **宇宙级多智能体编排套件：** 低功耗动态 WebGL 卡冈图雅黑洞与 3D 模型专属行星零刷新 SSE 任务看板（支持 4 状态手动归档黑洞吸入、全屏 Markdown 报告与终端日志弹窗、内置扫码装机信标）、脱离式自愈总管并发调度器（支持 `<= 5` 并行 worktree、原子化合流与跨模型自动救援），以及经过实战验证的 `AGENTS.md` / Skill 维护体系。
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-fbbf24?style=flat-square&logo=github)](https://watermelon4000.github.io/cosmic-agent-team/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square)](./LICENSE)
@@ -20,17 +20,25 @@
 
 A locked `100vh` deep-space visualization that turns any Markdown `BOARD.md` task table into a living solar system with **zero Python runtime dependencies** (stdlib-only HTTP + SSE server and single-file static HTML exporter):
 
-- **WebGL Deep Space & Gargantua Black Hole:** Volumetric FBM nebula, multi-depth twinkling starfield, and a Doppler-beamed Schwarzschild accretion disk holding all completed (`DONE`) tasks—click the Black Hole to expand/collapse finished satellites.
-- **3D Rotating Ray-Sphere Planets:** Active (`RUNNING`, `VERIFYING`, `REVIEWING`), queued (`QUEUED` amber proto-planets with `after Wxx` dependency trajectories), and blocked/failed (`FAILED` volcanic lava planet) workers each render as distinct procedural 3D planets.
-- **QR Code Fused Inside the Golden Planet:** When `ota_latest.json` or `release_latest.json` is present, the offline QR code and build metadata live directly inside the `Ready to Install / 装机就绪` Golden Planet—clicking it opens the unified install modal with expiry countdown and copyable install link.
-- **Zero-Reload Local SSE Server (`serve_board.py`):** Streams live JSON snapshots over `/events` (`/api/state`, `/health`) and updates planets, Black Hole count, and release QR in place without flashing or reloading the page.
+- **Living Low-Power WebGL Cosmos:** Volumetric FBM deep-space nebula baked once per resize into a cached WebGL FBO texture, rotating distant spiral galaxies, shooting stars, and a Doppler-beamed Schwarzschild Gargantua Black Hole. Throttles cleanly to **18 FPS idle -> 0 FPS when unfocused**, with a **`⚡` 0% GPU static power-save toggle** for fanless laptops.
+- **Galaxy-Emergence Planets & Crossing-Minimized Orbits:** New tasks erupt into orbit via a galaxy-emergence birth animation. Sugiyama global edge-crossing minimization pairs with obstacle-avoiding Bezier curves, **deterministic 3D planet skins per AI model** (`gpt-5.4`, `claude-sonnet-4-6`, `gemini-2.5-pro`, `deepseek-reasoner`, etc.), and an interactive **Model Planet Legend** (`🪐`).
+- **4-State Manual-Archive Lifecycle & Full-Page Report Modal:**
+  - Unarchived `DONE` worlds park in a dedicated **right-side vertical column** (`Ready to Archive`).
+  - Clicking any planet opens a **dual-tab full-page scrollable Markdown report modal** (`GET /api/report` with GFM tables, code blocks, and raw `.md` copy) plus on-demand **16 KB live ANSI-stripped terminal logs** (`GET /api/logs`) in the second tab.
+  - Clicking **Archive** (or **Archive All**) triggers a **2.1s WebGL Gargantua Black Hole gravitational absorption animation** and persists archived IDs atomically in companion `board_archived.json` (`POST /api/archive`).
+- **QR Code Fused Inside the Golden Milestone Planet:** When `ota_latest.json` or `release_latest.json` is present, the offline QR code and build metadata live directly inside the `Ready to Install / 装机就绪` Golden Planet—clicking it opens the unified install modal with expiry countdown and copyable install link.
+- **Zero-Reload Local SSE Server (`serve_board.py`):** Streams live JSON snapshots over `/events` (`/api/state`, `/api/report`, `/api/logs`, `/api/archive`, `/health`) and updates planets, Black Hole count, and release QR in place without reloading the page.
 
 <details>
-<summary>Screenshots: Expanded Black Hole & Ready-to-Install QR Modal / 截图：展开黑洞与装机二维码弹窗</summary>
+<summary>Screenshot Gallery: Report Modal, Expanded Black Hole & Ready-to-Install QR / 截图画廊：报告弹窗、展开黑洞与扫码装机</summary>
 
-| Black Hole Expanded (`DONE` Satellites) | Ready-to-Install Golden Planet Modal |
+| Markdown Report Modal (`/api/report`) | Black Hole Expanded (`DONE` Satellites) |
 | :---: | :---: |
-| ![Expanded Black Hole](assets/preview-expanded.png) | ![Ready to Install QR Modal](assets/preview-ota-modal.png) |
+| ![Markdown Report Modal](assets/preview-report-modal.png) | ![Expanded Black Hole](assets/preview-expanded.png) |
+
+| Ready-to-Install Golden Planet Modal | Full Cosmic Tech Tree (`1440×900`) |
+| :---: | :---: |
+| ![Ready to Install QR Modal](assets/preview-ota-modal.png) | ![Cosmic Agent Board Overview](assets/preview-cosmos.png) |
 
 </details>
 
@@ -38,12 +46,13 @@ A locked `100vh` deep-space visualization that turns any Markdown `BOARD.md` tas
 
 ### 2. Chief-of-Staff Orchestration (`skills/chief-of-staff/`) — 单向总管并发调度 Skill
 
-A single-entry orchestration skill for running detached local CLI workers (`codex`, `claude`, `agy`, `opencode`) in parallel git worktrees with serialized auto-merge:
+A single-entry orchestration skill for running up to **5 parallel CLI coding & audit workers** (`<= 5`) across isolated git worktrees without fake-dependency queuing:
 
-- **Self-Healing Worker Loop (`dispatch-loop.py`):** Launches workers in isolated process groups (`start_new_session=True` + `os.killpg` clean timeout reaping), auto-resumes on turn timeouts (`TIMEOUT_RESUME`), auto-feeds failing build/test errors back into the warm session (`FIXING_BUILD`), and optionally runs read-only diff review (`--review-codex` / `--review-deepseek`).
+- **Self-Healing Worker Loop (`dispatch-loop.py`):** Launches workers (`codex`, `claude`, `agy`, `opencode`) in isolated process groups (`start_new_session=True` + `os.killpg` clean timeout reaping), auto-resumes on turn timeouts (`TIMEOUT_RESUME`), auto-feeds failing build/test errors back into the warm session (`FIXING_BUILD`), runs optional read-only diff reviews (`--review-codex` / `--review-deepseek`), and executes **automatic cross-model rescue (`RESCUE`)** on timeout, verify failure, and `--post-cmd` merge failure (`--fallback-engine`).
+- **Atomic Worktree Merger (`wt-merge.sh`):** Serializes same-repo merges with per-repo `flock`, syncs strictly via race-free `git fetch && git merge --ff-only` (preventing concurrent `.git/FETCH_HEAD` corruption), unlinks symlinked `node_modules` before `git add -A`, auto-resolves pure Xcode `project.pbxproj` conflicts via `xcodegen generate -q && plutil -lint`, runs single-path verification (rolling back `main` on failure), and cleans up the worktree/branch.
 - **Atomic File-Locked Board (`queue_board.py` & `update_board`):** Concurrent workers update `BOARD.md` safely via `fcntl.flock` without race conditions, supporting `QUEUED (HH:MM)` predecessor chains (`--after W15,W16`).
 - **Zero-CPU Detached Watcher (`watch_board.py`):** Uses macOS/BSD `select.kqueue()` (`KQ_FILTER_VNODE` + `KQ_FILTER_PROC`) to sync `BOARD.md` -> `board.html` on change with ~0% idle CPU and exits automatically when the pipeline finishes (portable poll fallback on Linux).
-- **Engineering Field Guide (`references/pitfalls.md`):** Hard-won recipes covering Xcode `DerivedData` incremental cache busting across worktrees, the `node_modules` symlink `git add` trap, Cloudflare `wrangler` stale token stripping, and `kqueue` waiting.
+- **Engineering Field Guide (`references/pitfalls.md`):** 9 battle-tested multi-agent engineering recipes covering Xcode `DerivedData` single-path verify slots, `node_modules` symlink `git add` traps, Cloudflare `wrangler` stale token stripping, `select.kqueue()` zero-CPU waiting, Two-Tier 3D visual asset discipline, concurrent `FETCH_HEAD` races & `wt-merge.sh`, CDN WAF UA false positives, and iOS/SwiftUI boundaries.
 
 ---
 
@@ -73,7 +82,7 @@ python3 board/scripts/serve_board.py \
   --port 4177
 ```
 
-Open **http://127.0.0.1:4177** in your browser. Try updating a row in `examples/BOARD.md` or queuing a new task with `queue_board.py` and watch the cosmos update live in place:
+Open **http://127.0.0.1:4177** in your browser. Click any right-side `DONE` planet to read its Markdown report (`examples/reports/`) and archive it into the Gargantua Black Hole, or queue a new task into `examples/BOARD.md` with `queue_board.py` and watch it erupt into orbit live in place:
 
 ```bash
 python3 board/scripts/queue_board.py \
@@ -120,19 +129,20 @@ Or copy `skills/chief-of-staff` and `skills/maintain-agents` directly into `<you
 cosmic-agent-team/
 ├── board/
 │   ├── scripts/
-│   │   ├── render_board.py              # Standalone static HTML exporter
-│   │   ├── serve_board.py               # Zero-reload HTTP + SSE live server
+│   │   ├── render_board.py              # Standalone static HTML exporter & board_archived.json manager
+│   │   ├── serve_board.py               # Zero-reload HTTP + SSE live server (/api/report, /api/logs, /api/archive)
 │   │   └── queue_board.py               # File-locked QUEUED task registrar
 │   └── templates/
-│       └── board_template.html          # WebGL Deep Space + Black Hole + 3D Planets + QR Modal
+│       └── board_template.html          # Living WebGL Cosmos + Black Hole + Model Planets + Report & QR Modals
 ├── skills/
 │   ├── chief-of-staff/
-│   │   ├── SKILL.md                     # Single-entry multi-CLI orchestration skill
+│   │   ├── SKILL.md                     # Single-entry multi-CLI orchestration skill (<= 5 parallel worktrees)
 │   │   ├── scripts/
-│   │   │   ├── dispatch-loop.py         # Detached self-healing worker runner
+│   │   │   ├── dispatch-loop.py         # Detached self-healing worker runner with cross-model RESCUE
+│   │   │   ├── wt-merge.sh              # Atomic flock-serialized worktree merger & XcodeGen resolver
 │   │   │   └── watch_board.py           # Zero-CPU kqueue / poll board watcher
 │   │   └── references/
-│   │       └── pitfalls.md              # Multi-worktree, Xcode cache & kqueue field guide
+│   │       └── pitfalls.md              # 9 multi-worktree, FETCH_HEAD, Xcode cache & kqueue field recipes
 │   └── maintain-agents/
 │       ├── SKILL.md                     # Three-Bucket Filter & progressive-disclosure skill
 │       └── scripts/
@@ -140,11 +150,13 @@ cosmic-agent-team/
 │           ├── audit-usage.py           # Transcript tool-call auditor for skills/refs
 │           └── sync-links.example.sh    # Hybrid global-symlink + workspace-copy sync template
 ├── examples/
-│   ├── BOARD.md                         # Sample board showcasing DONE, RUNNING, QUEUED & FAILED
-│   └── release_latest.json              # Sample release/OTA metadata with embedded PNG QR
+│   ├── BOARD.md                         # Sample board showcasing RESCUE, RUNNING, QUEUED & DONE lifecycle
+│   ├── board_archived.json              # Companion Black Hole archived IDs store (12 archived worlds)
+│   ├── release_latest.json              # Sample release/OTA metadata with embedded PNG QR
+│   └── reports/                         # Sample Markdown reports served by /api/report
 ├── docs/
 │   └── index.html                       # Pre-rendered GitHub Pages live demo
-├── assets/                              # Playwright-verified screenshots
+├── assets/                              # Headless Chrome verified 1440×900 dark-mode screenshots
 ├── THIRD_PARTY_LICENSES.md              # MIT / Unlicense / NASA PD shader attributions
 └── LICENSE                              # MIT License
 ```

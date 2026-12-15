@@ -450,6 +450,11 @@ class BoardHub:
         self._last_sig: tuple | None = None
         self._state: dict = {}
         self._state_json: str = "{}"
+        # Cache HTML template in memory at startup so active worker edits never cause mid-edit flicker;
+        # restart serve_board.py explicitly to pick up updated templates.
+        self._template_path = render_board.template_path()
+        self._template_html = self._template_path.read_text(encoding="utf-8")
+        self._template_loaded_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.refresh(force=True, broadcast=False)
         self._watcher = threading.Thread(target=self._watch_loop, name="board-watcher", daemon=True)
         self._watcher.start()
@@ -588,9 +593,7 @@ class BoardHub:
 
     def render_index_html(self) -> str:
         state, _ = self.snapshot()
-        tpl = render_board.template_path()
-        html = tpl.read_text(encoding="utf-8")
-        return render_board.inject_html(html, state, live_mode=True)
+        return render_board.inject_html(self._template_html, state, live_mode=True)
 
     def subscribe(self) -> queue.Queue[str]:
         q: queue.Queue[str] = queue.Queue(maxsize=8)
@@ -708,6 +711,8 @@ class CosmicBoardHandler(http.server.BaseHTTPRequestHandler):
                     "hash": state.get("hash", ""),
                     "counts": state.get("counts", {}),
                     "clients": hub.client_count(),
+                    "template_cached": True,
+                    "template_loaded_at": hub._template_loaded_at,
                 },
             )
             return

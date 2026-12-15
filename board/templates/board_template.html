@@ -427,12 +427,46 @@
           <span id="sky-status-text">深空宇宙 · WebGL 星域</span>
         </span>
       </div>
-      <div class="pointer-events-auto flex items-center gap-2 shrink-0">
-        <div id="bottom-hint-pill" class="glass-pill rounded-full px-3 py-1 text-xs text-slate-300 hidden md:inline-flex items-center gap-2 whitespace-nowrap">
+      <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button
+          id="btn-model-legend"
+          type="button"
+          aria-expanded="false"
+          aria-controls="model-legend-popover"
+          class="glass-pill rounded-full px-2.5 py-1 text-[11px] sm:text-xs font-medium text-violet-100 border-violet-400/40 hover:border-violet-300/75 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+          title="查看当前星域中各模型对应的专属行星种类"
+        >🪐 模型星体</button>
+        <div id="bottom-hint-pill" class="glass-pill rounded-full px-3 py-1 text-xs text-slate-300 hidden lg:inline-flex items-center gap-2 whitespace-nowrap">
           <span>点击行星查看详情 / 归档吸入黑洞</span>
           <span class="text-slate-500">·</span>
           <span>滚轮缩放 / 拖拽漫游</span>
         </div>
+      </div>
+    </div>
+
+    <!-- Compact Discreet Model → Planet Species Legend Popover (Toggleable via 🪐 模型星体) -->
+    <div
+      id="model-legend-popover"
+      role="region"
+      aria-label="模型星体图例"
+      class="hidden absolute bottom-11 right-2.5 z-40 w-72 sm:w-80 max-h-[60vh] overflow-y-auto sky-scroll glass-modal rounded-2xl p-3 space-y-2 select-text"
+    >
+      <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-indigo-300/15">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+          <span>🪐</span>
+          <span>模型星体图例</span>
+          <span id="model-legend-count" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono badge-chip text-violet-200">0</span>
+        </div>
+        <button
+          id="btn-model-legend-close"
+          type="button"
+          aria-label="关闭模型图例"
+          class="w-6 h-6 rounded-md badge-chip flex items-center justify-center text-xs text-slate-300 hover:text-white transition-colors cursor-pointer"
+        >×</button>
+      </div>
+      <div id="model-legend-list" class="space-y-1.5"></div>
+      <div class="pt-1.5 border-t border-indigo-300/15 text-[10.5px] text-slate-400 leading-relaxed">
+        同模型共享完全一致的 3D 行星物种与配色；任务状态仅通过外环、角标与光晕表达。
       </div>
     </div>
   </main>
@@ -1082,7 +1116,11 @@
       }
     `;
 
-    // Pass 3: 3D Rotating Planets (0-3 Active, 4 Queued, 5 Blocked, 6 Golden OTA, 7 Obsidian Remnant, 8 Radiant Emerald-Gold Ready-Archive) + Tidal Spaghettification
+    // Pass 3: 3D Rotating Model-Identity Planets (WebGL1 GLSL ES 1.00)
+    //   u_type (surfaceStyle): 0=Gas Giant, 1=Ocean+Clouds, 2=Aurora Biosphere, 3=Martian Canyon,
+    //                          4=Glacial/Crystal Ice, 5=Volcanic/Nebula Swirl, 6=Golden SHIP Capstone, 7=Obsidian Remnant
+    //   u_colA/B/C: deterministic model species RGB palette; u_ringSpec: (ringStyle 0/1/2, tiltZ)
+    //   u_statusMode (orthogonal to body!): 0=running, 1=queued, 2=ready_archive, 3=blocked, 4=rescue, 5=special
     const FRAG_PLANET = `
       precision highp float;
       varying vec2 v_uv;
@@ -1091,6 +1129,11 @@
       uniform float u_seed;
       uniform float u_selected;
       uniform float u_dimmed;
+      uniform vec3 u_colA;
+      uniform vec3 u_colB;
+      uniform vec3 u_colC;
+      uniform vec2 u_ringSpec;
+      uniform float u_statusMode;
       uniform vec4 u_tidal; // (dirX, dirY, stretchAmount, glowHeat)
       uniform vec2 u_birth; // (opacity, extraSpinRad)
       ${SNOISE_GLSL}
@@ -1100,79 +1143,102 @@
       mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0,  0.0, c, -s,  0.0, s, c); }
 
       vec4 shadePlanetSurface(vec3 n, vec3 viewDir, vec3 sunDir, float time) {
+        float isQueued = (abs(u_statusMode - 1.0) < 0.2) ? 1.0 : 0.0;
+        float isReady = (abs(u_statusMode - 2.0) < 0.2) ? 1.0 : 0.0;
         float spinSpeed = (u_type > 5.5 && u_type < 6.5) ? 0.14
-                        : (u_type > 7.5 ? 0.16 : ((u_type > 3.5 && u_type < 4.5) ? 0.08 : 0.11));
+                        : (isReady > 0.5 ? 0.14 : (isQueued > 0.5 ? 0.08 : 0.11));
         spinSpeed += u_tidal.w * 2.2;
         vec3 p = rotY(time * spinSpeed + u_birth.y + u_seed * 6.283) * n;
 
-        vec3 albedo = vec3(0.2);
+        vec3 albedo = u_colB;
         vec3 emissive = vec3(0.0);
-        float specPow = 24.0;
-        float specStrength = 0.25;
-        vec3 atmoCol = vec3(0.3, 0.7, 1.0);
-        float atmoStrength = 0.75;
+        float specPow = 26.0;
+        float specStrength = 0.24;
+        vec3 atmoCol = u_colC;
+        float atmoStrength = 0.78;
 
         if (u_type < 0.5) {
-          float cont = fbm4(p * 2.1 + vec3(u_seed * 3.1));
-          float detail = fbm4(p * 5.2 - vec3(u_seed));
-          float land = smoothstep(0.04, 0.18, cont + detail * 0.22);
-          vec3 ocean = mix(vec3(0.02, 0.14, 0.36), vec3(0.05, 0.42, 0.72), smoothstep(-0.35, 0.06, cont));
-          vec3 terr  = mix(vec3(0.11, 0.44, 0.32), vec3(0.42, 0.56, 0.34), smoothstep(0.12, 0.55, detail));
-          albedo = mix(ocean, terr, land);
-          float ice = smoothstep(0.74, 0.88, abs(p.y) + cont * 0.14);
-          albedo = mix(albedo, vec3(0.92, 0.96, 1.0), ice);
-          vec3 cp = rotY(time * 0.065) * p;
-          float clouds = smoothstep(0.08, 0.58, fbm4(cp * 3.1 + vec3(fbm4(cp * 2.0), 0.0, 1.2)));
-          albedo = mix(albedo, vec3(0.94, 0.98, 1.0), clouds * 0.72);
-          specStrength = mix(0.65, 0.06, max(land, clouds));
-          specPow = 36.0;
-          atmoCol = vec3(0.22, 0.74, 1.0);
-        } else if (u_type < 1.5) {
-          float turb = fbm4(p * 3.8 + vec3(u_seed * 2.0)) * 0.28;
-          float lat = p.y * 7.5 + turb * 2.2;
+          // Style 0: Banded Gas Giant (Sovereign Violet-Gold, Sapphire Saturn, Deep Indigo Ringed)
+          float turb = fbm4(p * 3.6 + vec3(u_seed * 2.3)) * 0.28;
+          float lat = p.y * 7.8 + turb * 2.3;
           float bands = sin(lat * 3.14159) * 0.5 + 0.5;
-          float storm = smoothstep(0.35, 0.72, fbm4(vec3(p.x * 4.5, p.y * 8.0, p.z * 4.5)));
-          albedo = mix(vec3(0.55, 0.48, 0.74), vec3(0.90, 0.85, 0.74), bands);
-          albedo = mix(albedo, vec3(0.32, 0.34, 0.62), storm * 0.45);
-          specStrength = 0.12;
-          atmoCol = vec3(0.60, 0.68, 1.0);
+          float fineBand = 0.5 + 0.5 * cos(p.y * 16.0 + turb * 4.5);
+          float storm = smoothstep(0.32, 0.72, fbm4(vec3(p.x * 4.4, p.y * 8.2, p.z * 4.4) + vec3(u_seed)));
+          albedo = mix(u_colA, u_colB, bands * 0.78 + fineBand * 0.22);
+          albedo = mix(albedo, u_colC, storm * 0.42);
+          emissive = u_colC * storm * 0.10;
+          specStrength = 0.18;
+          specPow = 28.0;
+          atmoCol = u_colC;
+          atmoStrength = 0.84;
+        } else if (u_type < 1.5) {
+          // Style 1: Ocean & Swirling Cloud Exoplanet (Turquoise Ocean, Jade Mist Ocean)
+          float cont = fbm4(p * 2.15 + vec3(u_seed * 3.1));
+          float detail = fbm4(p * 5.1 - vec3(u_seed * 1.7));
+          float land = smoothstep(0.06, 0.22, cont + detail * 0.22);
+          vec3 ocean = mix(u_colA, u_colB, smoothstep(-0.34, 0.08, cont));
+          vec3 terr = mix(u_colB * 0.72 + vec3(0.04, 0.16, 0.06), u_colC * 0.82, smoothstep(0.10, 0.55, detail));
+          albedo = mix(ocean, terr, land * 0.76);
+          float ice = smoothstep(0.75, 0.89, abs(p.y) + cont * 0.14);
+          albedo = mix(albedo, vec3(0.93, 0.98, 1.0), ice);
+          vec3 cp = rotY(time * 0.065) * p;
+          float clouds = smoothstep(0.07, 0.56, fbm4(cp * 3.05 + vec3(fbm4(cp * 2.0), 0.0, 1.2)));
+          albedo = mix(albedo, vec3(0.95, 0.99, 1.0), clouds * 0.74);
+          specStrength = mix(0.68, 0.08, max(land, clouds));
+          specPow = 38.0;
+          atmoCol = u_colC;
+          atmoStrength = 0.88;
         } else if (u_type < 2.5) {
-          float bio = fbm4(p * 2.6 + vec3(u_seed));
-          float rivers = smoothstep(0.0, 0.14, abs(fbm4(p * 4.4)));
-          albedo = mix(vec3(0.02, 0.22, 0.28), vec3(0.08, 0.54, 0.62), smoothstep(-0.2, 0.45, bio));
-          albedo = mix(vec3(0.16, 0.82, 0.88), albedo, rivers);
-          float auroraMask = smoothstep(0.55, 0.82, abs(p.y)) * (1.0 - smoothstep(0.84, 0.98, abs(p.y)));
-          float curtain = smoothstep(0.1, 0.7, sin(atan(p.z, p.x) * 5.0 + time * 1.4 + fbm4(p * 4.0) * 4.0));
-          emissive = vec3(0.18, 0.88, 0.96) * auroraMask * curtain * 0.80;
-          specStrength = 0.32;
-          atmoCol = vec3(0.18, 0.86, 0.94);
+          // Style 2: Aurora Biosphere World (Emerald Aurora — Codex / GPT / Sol)
+          float bio = fbm4(p * 2.55 + vec3(u_seed * 2.1));
+          float rivers = 1.0 - smoothstep(0.02, 0.15, abs(fbm4(p * 4.4 + vec3(u_seed))));
+          albedo = mix(u_colA, u_colB, smoothstep(-0.24, 0.48, bio));
+          albedo = mix(albedo, u_colC, rivers * 0.52);
+          float auroraMask = smoothstep(0.46, 0.78, abs(p.y)) * (1.0 - smoothstep(0.84, 0.98, abs(p.y)));
+          float curtain = smoothstep(0.05, 0.68, sin(atan(p.z, p.x) * 5.0 + time * 1.35 + fbm4(p * 3.8) * 3.8));
+          emissive = u_colC * (auroraMask * curtain * 0.95 + rivers * 0.24);
+          specStrength = 0.36;
+          specPow = 34.0;
+          atmoCol = u_colC;
+          atmoStrength = 0.96;
         } else if (u_type < 3.5) {
-          float swirl = fbm4(p * 3.0 + vec3(u_seed * 4.0));
-          float band = 0.5 + 0.5 * cos(p.y * 10.0 + swirl * 3.2);
-          albedo = mix(vec3(0.24, 0.12, 0.46), vec3(0.66, 0.46, 0.96), band);
-          albedo = mix(albedo, vec3(0.88, 0.82, 1.0), smoothstep(0.25, 0.65, swirl) * 0.42);
-          specStrength = 0.45;
-          specPow = 42.0;
-          atmoCol = vec3(0.76, 0.54, 1.0);
+          // Style 3: Terracotta / Martian Canyon Desert World (Claude / Opus / Sonnet, Golden Sandstone)
+          float regolith = fbm4(p * 3.1 + vec3(u_seed * 2.7));
+          float strata = 0.5 + 0.5 * sin(p.y * 11.0 + regolith * 2.6);
+          float craters = smoothstep(0.28, 0.56, abs(fbm4(p * 6.8 + vec3(u_seed))));
+          albedo = mix(u_colA, u_colB, smoothstep(-0.28, 0.52, regolith) * 0.72 + strata * 0.28);
+          albedo *= (0.80 + 0.20 * craters);
+          albedo = mix(albedo, u_colC, smoothstep(0.32, 0.74, regolith) * 0.28);
+          emissive = u_colB * smoothstep(0.22, 0.78, regolith) * 0.16;
+          specStrength = 0.14;
+          specPow = 20.0;
+          atmoCol = u_colC;
+          atmoStrength = 0.74;
         } else if (u_type < 4.5) {
-          float regolith = fbm4(p * 3.4 + vec3(u_seed));
-          float craters = smoothstep(0.32, 0.58, abs(fbm4(p * 7.2)));
-          albedo = mix(vec3(0.38, 0.18, 0.05), vec3(0.94, 0.62, 0.22), smoothstep(-0.3, 0.5, regolith));
-          albedo *= (0.78 + 0.22 * craters);
-          emissive = vec3(0.42, 0.22, 0.04) * smoothstep(0.15, 0.75, regolith) * 0.35;
-          specStrength = 0.12;
-          atmoCol = vec3(0.98, 0.74, 0.28);
-          atmoStrength = 0.68;
+          // Style 4: Glacial / Crystalline Ice Giant (DeepSeek / OpenCode, Rose Quartz)
+          float swirl = fbm4(p * 2.9 + vec3(u_seed * 3.4));
+          float band = 0.5 + 0.5 * cos(p.y * 9.5 + swirl * 3.0);
+          float frost = smoothstep(0.18, 0.66, fbm4(p * 5.2 - vec3(u_seed)));
+          albedo = mix(u_colA, u_colB, band * 0.68 + 0.32 * smoothstep(-0.3, 0.5, swirl));
+          albedo = mix(albedo, u_colC, frost * 0.45);
+          emissive = u_colC * frost * 0.12;
+          specStrength = 0.50;
+          specPow = 46.0;
+          atmoCol = u_colC;
+          atmoStrength = 0.86;
         } else if (u_type < 5.5) {
-          float crust = fbm4(p * 3.2 + vec3(u_seed));
-          float cracks = 1.0 - smoothstep(0.02, 0.13, abs(fbm4(p * 4.8 + vec3(time * 0.03))));
-          albedo = mix(vec3(0.06, 0.03, 0.05), vec3(0.18, 0.06, 0.08), smoothstep(-0.3, 0.4, crust));
-          float pulse = 0.82 + 0.18 * sin(time * 2.8 + u_seed * 10.0);
-          emissive = mix(vec3(0.95, 0.16, 0.24), vec3(1.0, 0.68, 0.18), cracks) * cracks * 1.45 * pulse;
-          specStrength = 0.12;
-          atmoCol = vec3(0.98, 0.24, 0.36);
-          atmoStrength = 0.72;
+          // Style 5: Volcanic / Nebula Swirl World (Fallback Ember & Coral Nebula)
+          float crust = fbm4(p * 3.0 + vec3(u_seed * 2.9));
+          float veins = 1.0 - smoothstep(0.02, 0.14, abs(fbm4(p * 4.7 + vec3(time * 0.03))));
+          albedo = mix(u_colA, u_colB, smoothstep(-0.28, 0.48, crust));
+          albedo = mix(albedo, u_colC, veins * 0.48);
+          emissive = u_colC * veins * 0.72;
+          specStrength = 0.28;
+          specPow = 32.0;
+          atmoCol = u_colC;
+          atmoStrength = 0.82;
         } else if (u_type < 6.5) {
+          // Style 6: Golden Sovereign Capstone Planet (SHIP / Remote Install)
           float clouds = fbm4(p * 2.8 + vec3(0.0, time * 0.04, 0.0));
           float band = 0.5 + 0.5 * sin(p.y * 6.5 + clouds * 2.5);
           albedo = mix(vec3(0.76, 0.46, 0.09), vec3(1.0, 0.88, 0.52), band * 0.65 + 0.35 * smoothstep(-0.2, 0.5, clouds));
@@ -1181,41 +1247,13 @@
           specPow = 48.0;
           atmoCol = vec3(1.0, 0.88, 0.46);
           atmoStrength = 1.10;
-        } else if (u_type < 7.5) {
+        } else {
+          // Style 7: Obsidian Remnant Moon (Expanded Archived History)
           float crater = fbm4(p * 5.0 + vec3(u_seed));
           albedo = mix(vec3(0.05, 0.06, 0.12), vec3(0.20, 0.18, 0.32), smoothstep(-0.2, 0.5, crater));
           specStrength = 0.18;
           atmoCol = vec3(0.68, 0.56, 0.98);
           atmoStrength = 0.50;
-        } else if (u_type < 8.5) {
-          // Type 8: Radiant Emerald-Jade / Golden-Rimmed Ready-to-Archive World
-          float jade = fbm4(p * 2.5 + vec3(u_seed * 2.7));
-          float veins = 1.0 - smoothstep(0.02, 0.15, abs(fbm4(p * 4.2 + vec3(u_seed))));
-          vec3 deepJade = vec3(0.03, 0.30, 0.24);
-          vec3 brightEmerald = vec3(0.16, 0.86, 0.58);
-          vec3 goldFiligree = vec3(1.0, 0.86, 0.38);
-          albedo = mix(deepJade, brightEmerald, smoothstep(-0.25, 0.48, jade));
-          albedo = mix(albedo, goldFiligree, veins * 0.52);
-          emissive = mix(vec3(0.10, 0.72, 0.48), vec3(1.0, 0.82, 0.34), veins) * (0.22 + 0.34 * veins);
-          specStrength = 0.58;
-          specPow = 44.0;
-          atmoCol = mix(vec3(0.22, 0.96, 0.68), vec3(1.0, 0.88, 0.42), 0.44);
-          atmoStrength = 1.08;
-        } else {
-          // Type 9: Vivid Amber-Violet Cross-Model Rescue Planet
-          float storm = fbm4(p * 3.1 + vec3(u_seed * 3.7, time * 0.06, 0.0));
-          float arcs = 1.0 - smoothstep(0.02, 0.14, abs(fbm4(p * 5.0 - vec3(time * 0.05))));
-          vec3 deepViolet = vec3(0.22, 0.08, 0.48);
-          vec3 brightViolet = vec3(0.66, 0.34, 0.98);
-          vec3 solarAmber = vec3(1.0, 0.72, 0.18);
-          albedo = mix(deepViolet, brightViolet, smoothstep(-0.25, 0.45, storm));
-          albedo = mix(albedo, solarAmber, arcs * 0.64);
-          float pulse = 0.85 + 0.15 * sin(time * 3.4 + u_seed * 8.0);
-          emissive = mix(vec3(0.76, 0.40, 1.0), vec3(1.0, 0.78, 0.24), arcs) * (0.26 + 0.68 * arcs) * pulse;
-          specStrength = 0.52;
-          specPow = 40.0;
-          atmoCol = mix(vec3(0.78, 0.46, 1.0), vec3(1.0, 0.76, 0.24), 0.52);
-          atmoStrength = 1.15;
         }
 
         float ndl = dot(n, sunDir);
@@ -1224,9 +1262,10 @@
         float spec = pow(max(dot(n, halfVec), 0.0), specPow) * specStrength * max(ndl, 0.0);
         float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
 
-        vec3 lit = albedo * (0.11 + 0.95 * diff) + vec3(1.0, 0.97, 0.92) * spec;
-        lit += atmoCol * fresnel * atmoStrength * (0.32 + 0.68 * smoothstep(-0.35, 0.6, ndl));
+        vec3 lit = albedo * (0.13 + 0.94 * diff) + vec3(1.0, 0.97, 0.92) * spec;
+        lit += atmoCol * fresnel * atmoStrength * (0.34 + 0.66 * smoothstep(-0.35, 0.6, ndl));
         lit += emissive;
+
         // Tidal plasma heating during Black Hole inspiral
         if (u_tidal.w > 0.001) {
           lit += mix(vec3(0.26, 0.96, 0.68), vec3(1.0, 0.84, 0.38), u_tidal.w) * (0.45 + 1.25 * fresnel) * u_tidal.w;
@@ -1270,25 +1309,24 @@
           sphereCol.a = smoothstep(0.0, 0.09, disc);
         }
 
-        bool isReady = (u_type > 7.5 && u_type < 8.5);
-        bool isRescue = (u_type > 8.5);
-        bool hasRing = (abs(u_type - 1.0) < 0.2) || (abs(u_type - 3.0) < 0.2) || (abs(u_type - 4.0) < 0.2) || isReady || isRescue;
+        bool hasRing = (u_ringSpec.x > 0.5);
+        bool isWideRing = (u_ringSpec.x > 0.5 && u_ringSpec.x < 1.5);
         vec4 frontRing = vec4(0.0);
         vec4 backRing  = vec4(0.0);
         float ringShadowOnSphere = 1.0;
 
         if (hasRing) {
-          float tiltZ = isReady ? -0.22 : ((abs(u_type - 3.0) < 0.2) ? 0.26 : -0.29);
-          float tiltX = isReady ? 1.20 : 1.24;
+          float tiltZ = u_ringSpec.y;
+          float tiltX = 1.23;
           mat3 ringRot = rotZ(tiltZ) * rotX(tiltX);
           vec3 ringN = normalize(ringRot * vec3(0.0, 0.0, 1.0));
           vec3 ringU = normalize(ringRot * vec3(1.0, 0.0, 0.0));
           vec3 ringV = normalize(ringRot * vec3(0.0, 1.0, 0.0));
 
-          float rMin = (abs(u_type - 1.0) < 0.2) ? 1.28 : (isReady ? 1.30 : 1.32);
-          float rMax = (abs(u_type - 1.0) < 0.2) ? 1.88 : (abs(u_type - 3.0) < 0.2 ? 1.72 : (isReady ? 1.62 : 1.66));
+          float rMin = isWideRing ? 1.26 : 1.30;
+          float rMax = isWideRing ? 1.88 : 1.72;
 
-          if (disc > 0.0 && !isReady) {
+          if (disc > 0.0) {
             vec3 hit = ro + rd * sphereHitT;
             float denomS = dot(sunDir, ringN);
             if (abs(denomS) > 0.001) {
@@ -1298,7 +1336,7 @@
                 float rr = length(rHit);
                 if (rr > rMin && rr < rMax) {
                   float gap = smoothstep(0.02, 0.06, abs(rr - (rMin + rMax) * 0.54));
-                  ringShadowOnSphere = mix(1.0, 0.55, gap);
+                  ringShadowOnSphere = mix(1.0, 0.58, gap);
                 }
               }
             }
@@ -1312,57 +1350,49 @@
             if (rr >= rMin && rr <= rMax) {
               float u = (rr - rMin) / (rMax - rMin);
               float radialAA = smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.90, 1.0, u));
-              float ang = atan(dot(rPos, ringV), dot(rPos, ringU));
-
-              vec3 rCol = vec3(0.86, 0.84, 0.96);
-              float rAlpha = 0.0;
-              if (abs(u_type - 1.0) < 0.2) {
-                float ringlets = 0.65 + 0.35 * sin(u * 38.0);
-                float cassini = smoothstep(0.02, 0.065, abs(u - 0.62));
-                rCol = mix(vec3(0.62, 0.66, 0.94), vec3(0.98, 0.94, 0.80), u);
-                rAlpha = radialAA * ringlets * cassini * 0.84;
-              } else if (abs(u_type - 3.0) < 0.2) {
-                rCol = mix(vec3(0.68, 0.86, 1.0), vec3(0.84, 0.64, 1.0), u);
-                rAlpha = radialAA * 0.74;
-              } else if (isReady) {
-                float shimmer = 0.72 + 0.28 * sin(ang * 4.0 - u_time * 1.1);
-                rCol = mix(vec3(0.24, 0.96, 0.68), vec3(1.0, 0.86, 0.38), u);
-                rAlpha = radialAA * shimmer * 0.86;
-              } else if (isRescue) {
-                float shimmer = 0.68 + 0.32 * sin(ang * 6.0 + u_time * 2.1);
-                rCol = mix(vec3(1.0, 0.74, 0.24), vec3(0.76, 0.46, 1.0), u);
-                rAlpha = radialAA * shimmer * 0.88;
+              vec3 rCol;
+              float rAlpha;
+              if (isWideRing) {
+                float ringlets = 0.66 + 0.34 * sin(u * 36.0);
+                float cassini = smoothstep(0.02, 0.065, abs(u - 0.60));
+                rCol = mix(u_colB * 1.05, u_colC * 1.12, u);
+                rAlpha = radialAA * ringlets * cassini * 0.88;
               } else {
-                float dashes = smoothstep(-0.1, 0.2, sin(ang * 12.0 + u_time * 0.6));
-                rCol = vec3(0.99, 0.80, 0.34);
-                rAlpha = radialAA * dashes * 0.76 * smoothstep(0.22, 0.78, 1.0 - abs(u - 0.5) * 2.0);
+                float ringlets = 0.78 + 0.22 * sin(u * 22.0);
+                rCol = mix(u_colB * 1.1, u_colC * 1.08, u);
+                rAlpha = radialAA * ringlets * 0.80;
               }
 
               float bSh = dot(rPos, sunDir);
               vec3 perp = rPos - sunDir * bSh;
-              float inUmbra = (bSh < 0.0 && !isReady) ? (1.0 - smoothstep(0.94, 1.04, length(perp))) : 0.0;
-              rCol *= (1.0 - inUmbra * 0.78);
+              float inUmbra = (bSh < 0.0) ? (1.0 - smoothstep(0.94, 1.04, length(perp))) : 0.0;
+              rCol *= (1.0 - inUmbra * 0.76);
 
               if (tr < sphereHitT) frontRing = vec4(rCol, rAlpha);
-              else backRing = vec4(rCol, rAlpha * 0.85);
+              else backRing = vec4(rCol, rAlpha * 0.86);
             }
           }
         }
 
         sphereCol.rgb *= ringShadowOnSphere;
 
+        // Orthogonal status outer halo (NEVER overwrites planet body texture!)
+        bool isQueued  = (abs(u_statusMode - 1.0) < 0.2);
+        bool isReady   = (abs(u_statusMode - 2.0) < 0.2);
+        bool isBlocked = (abs(u_statusMode - 3.0) < 0.2);
+        bool isRescue  = (abs(u_statusMode - 4.0) < 0.2);
+        bool isShip    = (abs(u_type - 6.0) < 0.2);
+
         float d2d = length(uv) * scale;
         float haloDist = max(d2d - 1.0, 0.0);
-        vec3 haloTint = isRescue ? mix(vec3(1.0, 0.72, 0.22), vec3(0.76, 0.44, 1.0), 0.50)
-                      : isReady ? mix(vec3(0.22, 0.96, 0.66), vec3(1.0, 0.84, 0.36), 0.40)
-                      : (abs(u_type - 6.0) < 0.2) ? vec3(1.0, 0.82, 0.34)
-                      : (abs(u_type - 5.0) < 0.2) ? vec3(0.98, 0.24, 0.36)
-                      : (abs(u_type - 4.0) < 0.2) ? vec3(0.98, 0.70, 0.24)
-                      : (abs(u_type - 2.0) < 0.2) ? vec3(0.18, 0.86, 0.92)
-                      : (abs(u_type - 3.0) < 0.2) ? vec3(0.74, 0.52, 0.98)
-                      : vec3(0.24, 0.72, 0.98);
-        float baseHalo = (abs(u_type - 6.0) < 0.2 || isReady || isRescue) ? 0.56 : 0.34;
-        float haloAlpha = exp(-haloDist * 4.5) * (baseHalo + u_tidal.w * 0.65);
+        vec3 haloTint = isShip ? vec3(1.0, 0.84, 0.36)
+                      : isBlocked ? vec3(0.98, 0.24, 0.36)
+                      : isReady ? mix(u_colC, vec3(0.22, 0.96, 0.66), 0.74)
+                      : isRescue ? mix(vec3(1.0, 0.74, 0.24), vec3(0.76, 0.44, 1.0), 0.48)
+                      : isQueued ? mix(u_colC, vec3(0.98, 0.74, 0.26), 0.45)
+                      : u_colC;
+        float baseHalo = (isShip || isReady || isRescue || isBlocked) ? 0.54 : (isQueued ? 0.36 : 0.38);
+        float haloAlpha = exp(-haloDist * 4.4) * (baseHalo + u_tidal.w * 0.65);
         if (u_selected > 0.5) haloAlpha += exp(-haloDist * 7.2) * 0.42;
 
         vec4 outCol = vec4(haloTint * haloAlpha, haloAlpha);
@@ -1375,46 +1405,60 @@
 
         float quadFade = 1.0 - smoothstep(0.92, 0.998, max(abs(v_uv.x), abs(v_uv.y)));
         float dimMul = mix(1.0, 0.24, u_dimmed);
+        float statusOpacity = isQueued ? 0.84 : 1.0;
         float birthAlpha = clamp(u_birth.x, 0.0, 1.0);
         float birthSheen = clamp(1.0 - birthAlpha, 0.0, 1.0) * smoothstep(0.0, 0.35, birthAlpha) * 0.55;
         outCol.rgb += haloTint * birthSheen * outCol.a;
-        float finalMul = quadFade * dimMul * birthAlpha;
+        float finalMul = quadFade * dimMul * birthAlpha * statusOpacity;
         gl_FragColor = vec4(outCol.rgb * finalMul, outCol.a * finalMul);
       }
     `;
 
     function initCosmosWebGL(canvas) {
+      const shaderErrors = [];
       let gl = null;
       try {
         gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
-      } catch (_) {
+      } catch (err) {
+        shaderErrors.push(`getContext failed: ${String(err)}`);
         return null;
       }
-      if (!gl) return null;
+      if (!gl) {
+        shaderErrors.push('webgl context unavailable');
+        return null;
+      }
 
-      const compile = (type, src) => {
+      const compile = (type, src, tag) => {
         const s = gl.createShader(type);
         gl.shaderSource(s, src);
         gl.compileShader(s);
+        const log = (gl.getShaderInfoLog(s) || '').trim();
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-          console.warn('GLSL compile error:', gl.getShaderInfoLog(s));
+          const msg = `GLSL compile error (${tag}): ${log}`;
+          shaderErrors.push(msg);
+          console.warn(msg);
           return null;
         }
+        if (log) shaderErrors.push(`GLSL compile log (${tag}): ${log}`);
         return s;
       };
 
-      const link = (fragSrc) => {
-        const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
-        const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
+      const link = (fragSrc, tag) => {
+        const vs = compile(gl.VERTEX_SHADER, VERT_SRC, `${tag}:vs`);
+        const fs = compile(gl.FRAGMENT_SHADER, fragSrc, `${tag}:fs`);
         if (!vs || !fs) return null;
         const p = gl.createProgram();
         gl.attachShader(p, vs);
         gl.attachShader(p, fs);
         gl.linkProgram(p);
+        const log = (gl.getProgramInfoLog(p) || '').trim();
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-          console.warn('GLSL link error:', gl.getProgramInfoLog(p));
+          const msg = `GLSL link error (${tag}): ${log}`;
+          shaderErrors.push(msg);
+          console.warn(msg);
           return null;
         }
+        if (log) shaderErrors.push(`GLSL link log (${tag}): ${log}`);
         return {
           p,
           a_pos: gl.getAttribLocation(p, 'a_pos'),
@@ -1429,6 +1473,11 @@
           u_seed: gl.getUniformLocation(p, 'u_seed'),
           u_selected: gl.getUniformLocation(p, 'u_selected'),
           u_dimmed: gl.getUniformLocation(p, 'u_dimmed'),
+          u_colA: gl.getUniformLocation(p, 'u_colA'),
+          u_colB: gl.getUniformLocation(p, 'u_colB'),
+          u_colC: gl.getUniformLocation(p, 'u_colC'),
+          u_ringSpec: gl.getUniformLocation(p, 'u_ringSpec'),
+          u_statusMode: gl.getUniformLocation(p, 'u_statusMode'),
           u_tidal: gl.getUniformLocation(p, 'u_tidal'),
           u_birth: gl.getUniformLocation(p, 'u_birth'),
           u_drift: gl.getUniformLocation(p, 'u_drift'),
@@ -1440,13 +1489,16 @@
         };
       };
 
-      const progBake   = link(FRAG_COSMOS_BAKE);
-      const progBlit   = link(FRAG_BLIT);
-      const progGalaxy = link(FRAG_GALAXY);
-      const progMeteor = link(FRAG_METEOR);
-      const progBH     = link(FRAG_BLACKHOLE);
-      const progPlanet = link(FRAG_PLANET);
-      if (!progBake || !progBlit || !progGalaxy || !progMeteor || !progBH || !progPlanet) return null;
+      const progBake   = link(FRAG_COSMOS_BAKE, 'bake');
+      const progBlit   = link(FRAG_BLIT, 'blit');
+      const progGalaxy = link(FRAG_GALAXY, 'galaxy');
+      const progMeteor = link(FRAG_METEOR, 'meteor');
+      const progBH     = link(FRAG_BLACKHOLE, 'blackhole');
+      const progPlanet = link(FRAG_PLANET, 'planet');
+      if (!progBake || !progBlit || !progGalaxy || !progMeteor || !progBH || !progPlanet) {
+        skyState.shaderErrors = shaderErrors.slice();
+        return null;
+      }
 
       const quadBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -1519,6 +1571,7 @@
 
       return {
         gl,
+        shaderErrors,
         contextLost: false,
         frameCount: 0,
         get backdropBakeCount() { return backdropBakeCount; },
@@ -1623,7 +1676,7 @@
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
 
-          // Pass 3: 3D Rotating Planets
+          // Pass 3: 3D Rotating Model-Identity Planets
           if (planetActors && planetActors.length) {
             gl.useProgram(progPlanet.p);
             gl.enableVertexAttribArray(progPlanet.a_pos);
@@ -1637,6 +1690,15 @@
               gl.uniform1f(progPlanet.u_seed, pl.seed);
               gl.uniform1f(progPlanet.u_selected, pl.selected ? 1.0 : 0.0);
               gl.uniform1f(progPlanet.u_dimmed, pl.dimmed ? 1.0 : 0.0);
+              const cA = pl.colA || [0.08, 0.22, 0.58];
+              const cB = pl.colB || [0.26, 0.62, 0.94];
+              const cC = pl.colC || [0.62, 0.90, 1.00];
+              if (progPlanet.u_colA) gl.uniform3f(progPlanet.u_colA, cA[0], cA[1], cA[2]);
+              if (progPlanet.u_colB) gl.uniform3f(progPlanet.u_colB, cB[0], cB[1], cB[2]);
+              if (progPlanet.u_colC) gl.uniform3f(progPlanet.u_colC, cC[0], cC[1], cC[2]);
+              const rSpec = pl.ringSpec || [0.0, 0.0];
+              if (progPlanet.u_ringSpec) gl.uniform2f(progPlanet.u_ringSpec, rSpec[0], rSpec[1]);
+              if (progPlanet.u_statusMode) gl.uniform1f(progPlanet.u_statusMode, pl.statusMode || 0.0);
               const td = pl.tidal || [1, 0, 0, 0];
               gl.uniform4f(progPlanet.u_tidal, td[0], td[1], td[2], td[3]);
               const br = pl.birth || [1.0, 0.0];
@@ -1680,6 +1742,7 @@
       dpr: 1, // Default DPR 1.0 on WebGL cuts fragment pixel load by 55% vs 1.5 while SVG stays Retina-sharp
       webgl: null,
       usingWebGL: false,
+      shaderErrors: [],
       startMs: performance.now(),
       simTimeSec: 0,
       lastSimMs: performance.now(),
@@ -2272,26 +2335,426 @@
       return (h % 1000) / 1000;
     }
 
-    function workerArchetypeIndex(id) {
-      const m = String(id || '').match(/(\d+)\s*$/);
-      if (m) return parseInt(m[1], 10) % 4;
-      return Math.floor(workerSeed(id) * 4) % 4;
+    function fnv1aHash(str) {
+      let h = 2166136261;
+      const s = String(str || '');
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h >>> 0;
+    }
+
+    // =========================================================================
+    // 2.1 DETERMINISTIC MODEL -> PLANET SPECIES REGISTRY (100% Open-Source Safe)
+    //     - Same normalized model => 100% identical 3D planet species, palette & ring
+    //     - Different normalized models => visibly distinct 3D planet species & palettes
+    //     - Task status is strictly orthogonal (outer orbital ring / pill / aura only)
+    // =========================================================================
+    const PLANET_SPECIES_CATALOG = [
+      {
+        archetypeId: 'sovereign-ringed',
+        paletteKey: 'royal-violet-gold',
+        speciesName: '紫金主权环星',
+        surfaceStyle: 0,
+        hasRing: true,
+        ringStyle: 1,
+        ringTilt: -0.28,
+        colA: [0.24, 0.11, 0.48],
+        colB: [0.68, 0.46, 0.94],
+        colC: [0.98, 0.82, 0.38],
+        cssColors: ['#fef08a', '#9333ea', '#1e0b3a'],
+        ringCss: '#facc15',
+        rimCss: '#e9d5ff',
+        seed: 0.17,
+      },
+      {
+        archetypeId: 'saturnian-ringed',
+        paletteKey: 'sapphire-cyan-saturn',
+        speciesName: '蓝宝石环巨星',
+        surfaceStyle: 0,
+        hasRing: true,
+        ringStyle: 2,
+        ringTilt: 0.26,
+        colA: [0.08, 0.22, 0.58],
+        colB: [0.26, 0.62, 0.94],
+        colC: [0.62, 0.90, 1.00],
+        cssColors: ['#bae6fd', '#2563eb', '#091538'],
+        ringCss: '#7dd3fc',
+        rimCss: '#93c5fd',
+        seed: 0.31,
+      },
+      {
+        archetypeId: 'ocean-exoplanet',
+        paletteKey: 'turquoise-ocean',
+        speciesName: '碧海白云行星',
+        surfaceStyle: 1,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.02, 0.22, 0.46],
+        colB: [0.06, 0.66, 0.80],
+        colC: [0.36, 0.92, 0.98],
+        cssColors: ['#cffafe', '#0891b2', '#062038'],
+        ringCss: null,
+        rimCss: '#67e8f9',
+        seed: 0.43,
+      },
+      {
+        archetypeId: 'aurora-world',
+        paletteKey: 'emerald-aurora',
+        speciesName: '翡翠极光行星',
+        surfaceStyle: 2,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.02, 0.22, 0.18],
+        colB: [0.08, 0.56, 0.42],
+        colC: [0.26, 0.96, 0.68],
+        cssColors: ['#a7f3d0', '#059669', '#032018'],
+        ringCss: null,
+        rimCss: '#6ee7b7',
+        seed: 0.59,
+      },
+      {
+        archetypeId: 'martian-world',
+        paletteKey: 'terracotta-amber',
+        speciesName: '赤陶琥珀行星',
+        surfaceStyle: 3,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.44, 0.15, 0.06],
+        colB: [0.88, 0.48, 0.20],
+        colC: [0.98, 0.72, 0.38],
+        cssColors: ['#fed7aa', '#c2410c', '#2c0d04'],
+        ringCss: null,
+        rimCss: '#fdba74',
+        seed: 0.73,
+      },
+      {
+        archetypeId: 'ice-neptune',
+        paletteKey: 'glacial-silver-ice',
+        speciesName: '霜银冰巨星',
+        surfaceStyle: 4,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.24, 0.40, 0.52],
+        colB: [0.68, 0.84, 0.92],
+        colC: [0.88, 0.96, 1.00],
+        cssColors: ['#f1f5f9', '#64748b', '#132232'],
+        ringCss: null,
+        rimCss: '#cbd5e1',
+        seed: 0.89,
+      },
+      {
+        archetypeId: 'ember-world',
+        paletteKey: 'volcanic-ember',
+        speciesName: '熔岩余烬星',
+        surfaceStyle: 5,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.10, 0.04, 0.06],
+        colB: [0.36, 0.08, 0.10],
+        colC: [1.00, 0.44, 0.16],
+        cssColors: ['#fdba74', '#be123c', '#180509'],
+        ringCss: null,
+        rimCss: '#fb7185',
+        seed: 0.11,
+      },
+      {
+        archetypeId: 'quartz-ringed',
+        paletteKey: 'rose-quartz',
+        speciesName: '蔷薇晶环星',
+        surfaceStyle: 4,
+        hasRing: true,
+        ringStyle: 2,
+        ringTilt: -0.24,
+        colA: [0.46, 0.16, 0.34],
+        colB: [0.90, 0.54, 0.74],
+        colC: [1.00, 0.82, 0.90],
+        cssColors: ['#fce7f3', '#db2777', '#2b091f'],
+        ringCss: '#f9a8d4',
+        rimCss: '#f472b6',
+        seed: 0.23,
+      },
+      {
+        archetypeId: 'sandstone-ringed',
+        paletteKey: 'golden-sandstone',
+        speciesName: '金砂环星',
+        surfaceStyle: 3,
+        hasRing: true,
+        ringStyle: 2,
+        ringTilt: 0.22,
+        colA: [0.44, 0.28, 0.10],
+        colB: [0.88, 0.70, 0.36],
+        colC: [0.99, 0.88, 0.58],
+        cssColors: ['#fef3c7', '#b45309', '#291605'],
+        ringCss: '#fcd34d',
+        rimCss: '#fde68a',
+        seed: 0.37,
+      },
+      {
+        archetypeId: 'indigo-ringed',
+        paletteKey: 'deep-indigo-ringed',
+        speciesName: '深靛星环巨星',
+        surfaceStyle: 0,
+        hasRing: true,
+        ringStyle: 1,
+        ringTilt: -0.30,
+        colA: [0.10, 0.11, 0.38],
+        colB: [0.36, 0.42, 0.86],
+        colC: [0.72, 0.78, 1.00],
+        cssColors: ['#e0e7ff', '#4338ca', '#0b0c29'],
+        ringCss: '#a5b4fc',
+        rimCss: '#818cf8',
+        seed: 0.53,
+      },
+      {
+        archetypeId: 'coral-world',
+        paletteKey: 'coral-nebula',
+        speciesName: '珊瑚星云星',
+        surfaceStyle: 5,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.32, 0.12, 0.28],
+        colB: [0.86, 0.42, 0.38],
+        colC: [1.00, 0.76, 0.62],
+        cssColors: ['#ffedd5', '#ea580c', '#290d1e'],
+        ringCss: null,
+        rimCss: '#fda4af',
+        seed: 0.67,
+      },
+      {
+        archetypeId: 'jade-ocean',
+        paletteKey: 'jade-mist-ocean',
+        speciesName: '青岚海洋星',
+        surfaceStyle: 1,
+        hasRing: false,
+        ringStyle: 0,
+        ringTilt: 0,
+        colA: [0.04, 0.24, 0.28],
+        colB: [0.14, 0.62, 0.58],
+        colC: [0.52, 0.94, 0.86],
+        cssColors: ['#ccfbf1', '#0d9488', '#041f22'],
+        ringCss: null,
+        rimCss: '#5eead4',
+        seed: 0.83,
+      },
+    ];
+
+    const SHIP_PLANET_SPEC = {
+      archetypeId: 'golden-capstone',
+      paletteKey: 'solar-capstone-gold',
+      speciesName: '黄金旗舰星',
+      surfaceStyle: 6,
+      hasRing: false,
+      ringStyle: 0,
+      ringTilt: 0,
+      colA: [0.76, 0.46, 0.09],
+      colB: [1.0, 0.88, 0.52],
+      colC: [1.0, 0.88, 0.46],
+      cssColors: ['#fffbeb', '#d97706', '#451a03'],
+      ringCss: null,
+      rimCss: '#fde68a',
+      seed: 0.5,
+    };
+
+    const REMNANT_PLANET_SPEC = {
+      archetypeId: 'obsidian-remnant',
+      paletteKey: 'obsidian-remnant',
+      speciesName: '黑曜石残骸',
+      surfaceStyle: 7,
+      hasRing: false,
+      ringStyle: 0,
+      ringTilt: 0,
+      colA: [0.05, 0.06, 0.12],
+      colB: [0.20, 0.18, 0.32],
+      colC: [0.68, 0.56, 0.98],
+      cssColors: ['#2e2a44', '#111020', '#04040a'],
+      ringCss: null,
+      rimCss: '#a78bfa',
+      seed: 0.25,
+    };
+
+    function hslToRgb01(h, s, l) {
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      return [r + m, g + m, b + m];
+    }
+
+    function rgb01ToHex(rgb) {
+      const toHex = (v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0');
+      return `#${toHex(rgb[0])}${toHex(rgb[1])}${toHex(rgb[2])}`;
+    }
+
+    function normalizeModelKey(rawModel, task) {
+      let s = String(rawModel || '').trim().toLowerCase()
+        .replace(/[`'"]/g, '')
+        .replace(/[\s_]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '');
+      // Strip CLI engine wrapper prefix like "codex/gpt-6.2-sol" -> "gpt-6.2-sol" so same underlying model shares species
+      if (/^(?:codex|agy|opencode)\/[a-z0-9]/.test(s)) {
+        s = s.replace(/^(?:codex|agy|opencode)\//, '');
+      }
+      if (task && (task.isRescue || /^RESCUE/i.test(String(task.badge || task.statusRaw || '')))) {
+        const m = String(task.badge || task.statusRaw || '').match(/RESCUE\(([^)]+)\)/i);
+        const engine = m ? m[1].trim().toLowerCase() : 'codex';
+        if (engine === 'codex') {
+          // If row still shows original model while RESCUE(codex) took over, adopt Codex species cleanly
+          if (!/(?:codex|\bgpt\b|gpt[-_.]?\d|\bsol\b|\bo[134]\b)/i.test(s)) {
+            return 'codex';
+          }
+        } else if (engine && !s.includes(engine)) {
+          return engine;
+        }
+      }
+      return s || 'default-model';
+    }
+
+    function displayModelName(rawModel, normModel, task) {
+      const clean = String(rawModel || '').trim().replace(/[`'"]/g, '');
+      if (task && (task.isRescue || /^RESCUE/i.test(String(task.badge || task.statusRaw || '')))) {
+        if (normModel === 'codex' && !/codex|gpt|sol/i.test(clean)) return 'codex (rescue)';
+      }
+      if (/^(?:codex|agy|opencode)\//i.test(clean)) {
+        return clean.replace(/^(?:codex|agy|opencode)\//i, '');
+      }
+      return clean || normModel;
+    }
+
+    function preferredCatalogSlot(normModel) {
+      const m = String(normModel || '').toLowerCase();
+      // Curated open-source-safe generic token matchers (ordered by specificity)
+      if (/(?:neon[- ]?xhigh|\bxhigh\b|ultra|flagship)/i.test(m)) return { idx: 0, priority: 0 };
+      if (/(?:neon[- ]?high|\bneon\b|gemini.*pro)/i.test(m)) return { idx: 1, priority: 1 };
+      if (/(?:hydrogen|gemini.*flash|\bflash\b)/i.test(m)) return { idx: 2, priority: 2 };
+      if (/(?:codex|\bgpt\b|gpt[-.]?\d|\bsol\b|\bo[134]\b)/i.test(m)) return { idx: 3, priority: 3 };
+      if (/(?:claude|opus|sonnet|haiku)/i.test(m)) return { idx: 4, priority: 4 };
+      if (/(?:deepseek|opencode|qwen|mistral)/i.test(m)) return { idx: 5, priority: 5 };
+      const fallbackCount = PLANET_SPECIES_CATALOG.length - 6;
+      const h = fnv1aHash(m);
+      return { idx: 6 + (h % fallbackCount), priority: 10 };
+    }
+
+    let activeModelRegistry = new Map(); // normalizedModel -> resolved planetSpec
+
+    function resolveBoardModelSpecs(tasks) {
+      const uniqueModels = new Map(); // normModel -> displayName
+      for (const t of (tasks || [])) {
+        if (!t || t.virtual) continue;
+        const norm = normalizeModelKey(t.model, t);
+        if (!uniqueModels.has(norm)) {
+          uniqueModels.set(norm, displayModelName(t.model, norm, t));
+        }
+      }
+
+      const entries = Array.from(uniqueModels.keys()).map((norm) => {
+        const pref = preferredCatalogSlot(norm);
+        return { norm, prefIdx: pref.idx, priority: pref.priority, hash: fnv1aHash(norm) };
+      });
+      // Deterministic sort: curated priority first, then lexicographical model key
+      entries.sort((a, b) => (a.priority - b.priority) || (a.prefIdx - b.prefIdx) || a.norm.localeCompare(b.norm));
+
+      const usedSlots = new Set();
+      const map = new Map();
+      for (const e of entries) {
+        let chosenSpec = null;
+        if (!usedSlots.has(e.prefIdx)) {
+          usedSlots.add(e.prefIdx);
+          chosenSpec = { ...PLANET_SPECIES_CATALOG[e.prefIdx] };
+        } else {
+          // Collision-free deterministic fallback: step through unused catalog species by model hash
+          const total = PLANET_SPECIES_CATALOG.length;
+          const start = 6 + (e.hash % Math.max(1, total - 6));
+          for (let step = 0; step < total; step++) {
+            const candIdx = (start + step) % total;
+            if (!usedSlots.has(candIdx)) {
+              usedSlots.add(candIdx);
+              chosenSpec = { ...PLANET_SPECIES_CATALOG[candIdx] };
+              break;
+            }
+          }
+          if (!chosenSpec) {
+            // >12 distinct models on a single board: synthesize guaranteed-unique deterministic species
+            const hue = (e.hash % 360);
+            const colA = hslToRgb01(hue, 0.58, 0.18);
+            const colB = hslToRgb01((hue + 20) % 360, 0.68, 0.48);
+            const colC = hslToRgb01((hue + 45) % 360, 0.85, 0.72);
+            const style = e.hash % 6;
+            const hasRing = (e.hash % 3) === 0;
+            chosenSpec = {
+              archetypeId: `exo-style-${style}-${e.hash.toString(36).slice(0, 4)}`,
+              paletteKey: `custom-${e.norm}`,
+              speciesName: '系外行星',
+              surfaceStyle: style,
+              hasRing,
+              ringStyle: hasRing ? 2 : 0,
+              ringTilt: hasRing ? ((e.hash % 2 === 0) ? 0.24 : -0.24) : 0,
+              colA,
+              colB,
+              colC,
+              cssColors: [rgb01ToHex(colC), rgb01ToHex(colB), rgb01ToHex(colA)],
+              ringCss: hasRing ? rgb01ToHex(colC) : null,
+              rimCss: rgb01ToHex(colC),
+              seed: (e.hash % 997) / 997,
+            };
+          }
+        }
+        chosenSpec.normalizedModel = e.norm;
+        chosenSpec.displayName = uniqueModels.get(e.norm) || e.norm;
+        map.set(e.norm, chosenSpec);
+      }
+      activeModelRegistry = map;
+      return map;
+    }
+
+    function getNodePlanetSpec(n) {
+      if (!n) return PLANET_SPECIES_CATALOG[1];
+      if (n.id === 'SHIP') return SHIP_PLANET_SPEC;
+      if (n.isCapturedRemnant || n.taskState === 'archived') return REMNANT_PLANET_SPEC;
+      const norm = n.normalizedModel || normalizeModelKey(n.model, n);
+      if (activeModelRegistry.has(norm)) return activeModelRegistry.get(norm);
+      const pref = preferredCatalogSlot(norm);
+      return { ...PLANET_SPECIES_CATALOG[pref.idx], normalizedModel: norm, displayName: displayModelName(n.model, norm, n) };
+    }
+
+    function nodeStatusShaderMode(n) {
+      if (!n || n.id === 'SHIP' || n.isCapturedRemnant || n.taskState === 'archived') return 5.0;
+      if (n.taskState === 'blocked') return 3.0;
+      if (n.taskState === 'ready_archive') return 2.0;
+      if (n.isRescue || /^RESCUE/i.test(String(n.badge || ''))) return 4.0;
+      if (n.taskState === 'queued' || n.group === 'locked') return 1.0;
+      return 0.0;
     }
 
     function nodePlanetShaderType(n) {
-      if (n.id === 'SHIP') return 6.0;
-      if (n.isCapturedRemnant || n.taskState === 'archived') return 7.0;
-      if (n.taskState === 'ready_archive') return 8.0;
-      if (n.taskState === 'blocked') return 5.0;
-      if (n.isRescue || /^RESCUE/i.test(String(n.badge || ''))) return 9.0;
-      if (n.taskState === 'queued' || n.group === 'locked') return 4.0;
-      return (typeof n.visualArchetype === 'number') ? n.visualArchetype : workerArchetypeIndex(n.id);
+      return getNodePlanetSpec(n).surfaceStyle;
     }
 
     function buildFullNodeDirectory() {
       const dir = new Map();
       const tasks = BOARD_DATA.tasks || [];
       let nBlocked = 0, nRunning = 0, nRescue = 0, nQueued = 0, nReady = 0, nArchived = 0;
+
+      // Resolve deterministic collision-free Model -> Planet Species registry across all tasks
+      const enrichedForRegistry = tasks.map((t) => ({
+        ...t,
+        isRescue: Boolean(t.isRescue || /^RESCUE/i.test(String(t.badge || t.statusRaw || ''))),
+      }));
+      resolveBoardModelSpecs(enrichedForRegistry);
 
       for (const t of tasks) {
         const taskState = getEffectiveTaskState(t);
@@ -2305,10 +2768,16 @@
         else if (taskState === 'ready_archive') nReady++;
         else nArchived++;
 
+        const normalizedModel = normalizeModelKey(t.model, { ...t, isRescue });
+        const planetSpec = activeModelRegistry.get(normalizedModel) || getNodePlanetSpec({ ...t, isRescue, normalizedModel });
+
         dir.set(t.id, {
           ...t,
           taskState,
           isRescue,
+          normalizedModel,
+          modelDisplay: planetSpec.displayName || displayModelName(t.model, normalizedModel, { ...t, isRescue }),
+          planetSpec,
           dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
           label: autoShortLabel(t),
           zhTitle: t.task,
@@ -2509,6 +2978,427 @@
       return hops.map(h => ({ hop: h, items: queuedTasks.filter(q => (hopMap.get(q.id) || 0) === h) }));
     }
 
+    // =========================================================================
+    // 2.2 SUGIYAMA LAYERED CROSSING-MINIMIZATION & VERTICAL ALIGNMENT SOLVER
+    //     - Smart 2-sub-row directional splitting for 5+ active nodes
+    //     - Exact exhaustive permutation search for band size n <= 7 (n! <= 5040)
+    //     - 4-pass weighted barycenter + adjacent-swap hill-climbing for n > 7
+    //     - Cost: 1000 * crossings + 120 * spanningPassthroughs + 1.5 * sum(|dx|)
+    //     - 3 alternating top-down & bottom-up sweeps + order-preserving X alignment
+    // =========================================================================
+    function segmentsProperlyCross(ax, ay, bx, by, cx, cy, dx, dy) {
+      if (Math.max(ax, bx) < Math.min(cx, dx) - 1e-6 || Math.max(cx, dx) < Math.min(ax, bx) - 1e-6) return false;
+      if (Math.max(ay, by) < Math.min(cy, dy) - 1e-6 || Math.max(cy, dy) < Math.min(ay, by) - 1e-6) return false;
+      const o1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const o2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+      const o3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
+      const o4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+      return ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6)) &&
+             ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6));
+    }
+
+    function pointToSegmentDist(px, py, ax, ay, bx, by) {
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      if (len2 < 1e-6) return Math.hypot(px - ax, py - ay);
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+      return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+    }
+
+    function splitActiveIntoSubRows(activeTasks, queuedIds, readyIds, orbitEdges) {
+      const n = activeTasks.length;
+      if (n <= 4) return n ? [activeTasks.slice()] : [];
+      const activeIds = new Set(activeTasks.map(t => t.id));
+      const upDeg = new Map();
+      const downDeg = new Map();
+      const intraIn = new Map();  // depends on another active node -> prefers upper
+      const intraOut = new Map(); // prerequisite of another active node -> prefers lower
+      for (const t of activeTasks) {
+        upDeg.set(t.id, 0);
+        downDeg.set(t.id, 0);
+        intraIn.set(t.id, 0);
+        intraOut.set(t.id, 0);
+      }
+      for (const e of orbitEdges) {
+        const aIn = activeIds.has(e.from);
+        const bIn = activeIds.has(e.to);
+        if (aIn && bIn) {
+          intraOut.set(e.from, (intraOut.get(e.from) || 0) + 1);
+          intraIn.set(e.to, (intraIn.get(e.to) || 0) + 1);
+        } else if (aIn) {
+          if (e.to === 'SHIP' || queuedIds.has(e.to)) upDeg.set(e.from, (upDeg.get(e.from) || 0) + 1);
+          else if (readyIds.has(e.to)) downDeg.set(e.from, (downDeg.get(e.from) || 0) + 1);
+        } else if (bIn) {
+          if (e.from === 'SHIP' || queuedIds.has(e.from)) upDeg.set(e.to, (upDeg.get(e.to) || 0) + 1);
+          else if (readyIds.has(e.from)) downDeg.set(e.to, (downDeg.get(e.to) || 0) + 1);
+        }
+      }
+
+      const affinity = (t) => {
+        const u = upDeg.get(t.id) || 0;
+        const d = downDeg.get(t.id) || 0;
+        const ii = intraIn.get(t.id) || 0;
+        const io = intraOut.get(t.id) || 0;
+        return (u * 3 + ii * 4) - (d * 3 + io * 4);
+      };
+
+      if (n > 8) {
+        const sorted = activeTasks.slice().sort((a, b) => affinity(b) - affinity(a));
+        return chunkArray(sorted, 4);
+      }
+
+      // 5..8 active nodes: smart 2-sub-row directional assignment
+      const upper = [];
+      const lower = [];
+      const bridges = [];
+      const neutral = [];
+      for (const t of activeTasks) {
+        const u = (upDeg.get(t.id) || 0) + (intraIn.get(t.id) || 0);
+        const d = (downDeg.get(t.id) || 0) + (intraOut.get(t.id) || 0);
+        if (u > 0 && d === 0) upper.push(t);
+        else if (d > 0 && u === 0) lower.push(t);
+        else if (u > 0 && d > 0) bridges.push(t);
+        else neutral.push(t);
+      }
+
+      const maxPerRow = Math.min(4, Math.ceil(n / 2) + 1);
+      // Place bridges (connecting both upward and downward) on upper if upper has room (directly beneath Queued target),
+      // else balance toward smaller sub-row
+      for (const t of bridges) {
+        const u = upDeg.get(t.id) || 0;
+        const d = downDeg.get(t.id) || 0;
+        if ((u >= d && upper.length < maxPerRow) || lower.length >= maxPerRow) upper.push(t);
+        else lower.push(t);
+      }
+      // Balance neutral nodes across upper/lower
+      for (const t of neutral) {
+        if (upper.length <= lower.length && upper.length < maxPerRow) upper.push(t);
+        else if (lower.length < maxPerRow) lower.push(t);
+        else upper.push(t);
+      }
+      // Enforce maxPerRow cap cleanly by moving lowest-affinity nodes if needed
+      while (upper.length > maxPerRow) {
+        upper.sort((a, b) => affinity(b) - affinity(a));
+        lower.push(upper.pop());
+      }
+      while (lower.length > maxPerRow) {
+        lower.sort((a, b) => affinity(a) - affinity(b));
+        upper.push(lower.pop());
+      }
+      if (!upper.length) return [lower];
+      if (!lower.length) return [upper];
+      return [upper, lower];
+    }
+
+    function enforceOrderPreservingX(idealXs, minX, maxX, minGap) {
+      const m = idealXs.length;
+      if (m === 0) return [];
+      if (m === 1) return [Math.round(Math.max(minX, Math.min(maxX, idealXs[0])))];
+
+      const usable = Math.max(0, maxX - minX);
+      const effGap = Math.min(minGap, usable / Math.max(1, m - 1));
+      const xs = idealXs.map(v => Math.max(minX, Math.min(maxX, v)));
+
+      // Iterative forward/backward order-preserving projection (never swaps indices!)
+      for (let iter = 0; iter < 8; iter++) {
+        for (let i = 1; i < m; i++) {
+          if (xs[i] < xs[i - 1] + effGap) {
+            const mid = (xs[i - 1] + xs[i]) * 0.5;
+            xs[i - 1] = mid - effGap * 0.5;
+            xs[i] = mid + effGap * 0.5;
+          }
+        }
+        if (xs[0] < minX) {
+          const shift = minX - xs[0];
+          xs[0] = minX;
+          for (let i = 1; i < m; i++) xs[i] = Math.max(xs[i] + shift * 0.5, xs[i - 1] + effGap);
+        }
+        if (xs[m - 1] > maxX) {
+          const shift = xs[m - 1] - maxX;
+          xs[m - 1] = maxX;
+          for (let i = m - 2; i >= 0; i--) xs[i] = Math.min(xs[i] - shift * 0.5, xs[i + 1] - effGap);
+        }
+      }
+      // Final strict left-to-right clamp guarantee
+      xs[0] = Math.max(minX, Math.min(maxX - effGap * (m - 1), xs[0]));
+      for (let i = 1; i < m; i++) {
+        xs[i] = Math.max(xs[i - 1] + effGap, Math.min(maxX - effGap * (m - 1 - i), xs[i]));
+      }
+      return xs.map(v => Math.round(v));
+    }
+
+    function solveSugiyamaLayout(layers, orbitEdges, W) {
+      // Index every node across all layers into compact flat arrays for <1ms permutation evaluation
+      const idToIdx = new Map();
+      const idxToId = [];
+      const layerIndices = [];
+      for (let li = 0; li < layers.length; li++) {
+        const idxs = [];
+        for (const id of layers[li].ids) {
+          const idx = idxToId.length;
+          idToIdx.set(id, idx);
+          idxToId.push(id);
+          idxs.push(idx);
+        }
+        layerIndices.push(idxs);
+      }
+
+      const V = idxToId.length;
+      const nodeX = new Float64Array(V);
+      const nodeY = new Float64Array(V);
+      const nodeLayer = new Int32Array(V);
+      const layerSlots = layers.map((lay) =>
+        lay.fixed ? [Math.round(W / 2)] : spreadX(lay.ids.length, W, lay.margin, lay.maxStep)
+      );
+
+      for (let li = 0; li < layers.length; li++) {
+        const slots = layerSlots[li];
+        const idxs = layerIndices[li];
+        for (let k = 0; k < idxs.length; k++) {
+          const v = idxs[k];
+          nodeX[v] = slots[k];
+          nodeY[v] = layers[li].y;
+          nodeLayer[v] = li;
+        }
+      }
+
+      const edgeU = [];
+      const edgeV = [];
+      const adj = Array.from({ length: V }, () => []);
+      for (const e of orbitEdges) {
+        if (!idToIdx.has(e.from) || !idToIdx.has(e.to) || e.from === e.to) continue;
+        const u = idToIdx.get(e.from);
+        const v = idToIdx.get(e.to);
+        edgeU.push(u);
+        edgeV.push(v);
+        adj[u].push(v);
+        adj[v].push(u);
+      }
+      const E = edgeU.length;
+
+      const countCrossings = () => {
+        let crossings = 0;
+        for (let i = 0; i < E; i++) {
+          const u1 = edgeU[i], v1 = edgeV[i];
+          const ax = nodeX[u1], ay = nodeY[u1], bx = nodeX[v1], by = nodeY[v1];
+          for (let j = i + 1; j < E; j++) {
+            const u2 = edgeU[j], v2 = edgeV[j];
+            if (u1 === u2 || u1 === v2 || v1 === u2 || v1 === v2) continue;
+            if (segmentsProperlyCross(ax, ay, bx, by, nodeX[u2], nodeY[u2], nodeX[v2], nodeY[v2])) {
+              crossings++;
+            }
+          }
+        }
+        return crossings;
+      };
+
+      const countSpanningPassthroughs = () => {
+        let hits = 0;
+        for (let e = 0; e < E; e++) {
+          const u = edgeU[e], v = edgeV[e];
+          const lu = nodeLayer[u], lv = nodeLayer[v];
+          const lo = Math.min(lu, lv), hi = Math.max(lu, lv);
+          if (hi - lo < 2) continue;
+          const ax = nodeX[u], ay = nodeY[u], bx = nodeX[v], by = nodeY[v];
+          for (let li = lo + 1; li < hi; li++) {
+            const row = layerIndices[li];
+            for (let k = 0; k < row.length; k++) {
+              const w = row[k];
+              if (pointToSegmentDist(nodeX[w], nodeY[w], ax, ay, bx, by) < 38) {
+                hits++;
+              }
+            }
+          }
+        }
+        return hits;
+      };
+
+      const totalWireDx = () => {
+        let sum = 0;
+        for (let e = 0; e < E; e++) sum += Math.abs(nodeX[edgeU[e]] - nodeX[edgeV[e]]);
+        return sum;
+      };
+
+      const evalCost = () => {
+        return 1000 * countCrossings() + 120 * countSpanningPassthroughs() + 1.5 * totalWireDx();
+      };
+
+      const applyOrderToLayer = (li, order) => {
+        const slots = layerSlots[li];
+        for (let k = 0; k < order.length; k++) nodeX[order[k]] = slots[k];
+      };
+
+      const optimizeLayer = (li) => {
+        if (layers[li].fixed) return false;
+        const row = layerIndices[li];
+        const m = row.length;
+        if (m <= 1) return false;
+
+        let bestOrder = row.slice();
+        let bestCost = evalCost();
+        let improved = false;
+
+        if (m <= 7) {
+          // Exact exhaustive permutation search (n! <= 5040, < 1ms) via iterative Heap's algorithm
+          const perm = row.slice();
+          const c = new Int32Array(m);
+          let i = 0;
+          while (i < m) {
+            if (c[i] < i) {
+              const swapIdx = (i % 2 === 0) ? 0 : c[i];
+              const tmp = perm[swapIdx];
+              perm[swapIdx] = perm[i];
+              perm[i] = tmp;
+
+              applyOrderToLayer(li, perm);
+              const cost = evalCost();
+              if (cost < bestCost - 1e-6) {
+                bestCost = cost;
+                bestOrder = perm.slice();
+                improved = true;
+              }
+              c[i]++;
+              i = 0;
+            } else {
+              c[i] = 0;
+              i++;
+            }
+          }
+        } else {
+          // Large band (n > 7): 4-pass weighted barycenter + adjacent-swap hill-climbing
+          const cur = row.slice();
+          for (let pass = 0; pass < 4; pass++) {
+            const scored = cur.map((v, pos) => {
+              let wSum = 0, xSum = 0;
+              for (const nb of adj[v]) {
+                const distL = Math.abs(nodeLayer[nb] - li);
+                if (distL === 0) continue;
+                const weight = distL === 1 ? 1.5 : 0.7;
+                wSum += weight;
+                xSum += nodeX[nb] * weight;
+              }
+              return { v, key: wSum > 0 ? (xSum / wSum) : nodeX[v], pos };
+            });
+            scored.sort((a, b) => (a.key - b.key) || (a.pos - b.pos));
+            for (let k = 0; k < m; k++) cur[k] = scored[k].v;
+            applyOrderToLayer(li, cur);
+            const cost = evalCost();
+            if (cost < bestCost - 1e-6) {
+              bestCost = cost;
+              bestOrder = cur.slice();
+              improved = true;
+            }
+          }
+          // Adjacent-swap hill-climbing until local optimum
+          const hill = bestOrder.slice();
+          applyOrderToLayer(li, hill);
+          let changed = true;
+          let guard = 0;
+          while (changed && guard < 16) {
+            changed = false;
+            guard++;
+            for (let k = 0; k < m - 1; k++) {
+              const tmp = hill[k]; hill[k] = hill[k + 1]; hill[k + 1] = tmp;
+              applyOrderToLayer(li, hill);
+              const cost = evalCost();
+              if (cost < bestCost - 1e-6) {
+                bestCost = cost;
+                bestOrder = hill.slice();
+                improved = true;
+                changed = true;
+              } else {
+                hill[k + 1] = hill[k]; hill[k] = tmp;
+                applyOrderToLayer(li, hill);
+              }
+            }
+          }
+        }
+
+        layerIndices[li] = bestOrder;
+        applyOrderToLayer(li, bestOrder);
+        return improved;
+      };
+
+      // 3 alternating top-down & bottom-up sweeps until convergence
+      let sweepsRun = 0;
+      if (E > 0) {
+        for (let sweep = 0; sweep < 3; sweep++) {
+          sweepsRun++;
+          let anyImproved = false;
+          // Top-down sweep
+          for (let li = 1; li < layers.length; li++) {
+            if (optimizeLayer(li)) anyImproved = true;
+          }
+          // Bottom-up sweep
+          for (let li = layers.length - 1; li >= 1; li--) {
+            if (optimizeLayer(li)) anyImproved = true;
+          }
+          if (!anyImproved) break;
+        }
+      }
+
+      // Order-preserving continuous X alignment (pulls connected chains into razor-straight vertical columns!)
+      const alignLayerX = (li) => {
+        if (layers[li].fixed) return;
+        const row = layerIndices[li];
+        const m = row.length;
+        if (m === 0) return;
+
+        const slots = layerSlots[li];
+        const idealXs = row.map((v, k) => {
+          let wSum = 0, xSum = 0;
+          for (const nb of adj[v]) {
+            const distL = Math.abs(nodeLayer[nb] - li);
+            if (distL === 0) continue;
+            // Weight non-SHIP task neighbors strongly so chains like W40 <- W49 <- W46 align vertically
+            const isShip = idxToId[nb] === 'SHIP';
+            const weight = isShip ? 0.35 : (distL === 1 ? 2.2 : 1.2);
+            wSum += weight;
+            xSum += nodeX[nb] * weight;
+          }
+          return wSum > 0 ? (xSum / wSum) : slots[k];
+        });
+
+        const minGap = layers[li].minGap || 116;
+        const nextXs = enforceOrderPreservingX(idealXs, layers[li].margin, W - layers[li].margin, minGap);
+
+        // Guard: commit aligned X only if it does not worsen crossings or spanning passthroughs
+        const prevCross = countCrossings();
+        const prevPass = countSpanningPassthroughs();
+        const saved = row.map(v => nodeX[v]);
+        for (let k = 0; k < m; k++) nodeX[row[k]] = nextXs[k];
+        if (countCrossings() > prevCross || countSpanningPassthroughs() > prevPass) {
+          for (let k = 0; k < m; k++) nodeX[row[k]] = saved[k];
+        }
+      };
+
+      if (E > 0) {
+        for (let pass = 0; pass < 3; pass++) {
+          for (let li = 1; li < layers.length; li++) alignLayerX(li);
+          for (let li = layers.length - 1; li >= 1; li--) alignLayerX(li);
+        }
+      }
+
+      const computedX = new Map();
+      const orderedLayers = [];
+      for (let li = 0; li < layers.length; li++) {
+        const ids = layerIndices[li].map(v => idxToId[v]);
+        layers[li].ids = ids;
+        orderedLayers.push({ key: layers[li].key, band: layers[li].band, ids });
+        for (const v of layerIndices[li]) computedX.set(idxToId[v], Math.round(nodeX[v]));
+      }
+
+      return {
+        computedX,
+        orderedLayers,
+        straightCrossings: countCrossings(),
+        spanningPassthroughs: countSpanningPassthroughs(),
+        totalWireDx: Number(totalWireDx().toFixed(1)),
+        sweepsRun,
+      };
+    }
+
     function buildTreeScene(dir) {
       const allTasks = (BOARD_DATA.tasks || []).map(t => dir.get(t.id)).filter(Boolean);
       const archivedTasks = allTasks.filter(t => t.taskState === 'archived');
@@ -2517,27 +3407,64 @@
       const orbitById = new Map(orbitTasks.map(t => [t.id, t]));
       const shipNode = dir.get('SHIP');
 
-      // Partition visible orbiting worlds into Strict 4-Band Vertical Orbital Architecture:
-      // Band 0: SHIP (Top Crown)
-      // Band 1: QUEUED (Waiting Queue Orbit, ordered by multi-hop dependency tier)
-      // Band 2: ACTIVE / RESCUE / BLOCKED (Active Mission Belt, clustered by dependency chains)
-      // Band 3: READY_ARCHIVE (Harvest Arc right above Black Hole)
-      // Band 4: DONE_CLUSTER (Bottom Gargantua Black Hole)
+      // 1. Collect all active orbital dependency edges FIRST (needed by sub-row splitter & Sugiyama solver!)
+      const orbitEdges = [];
+      const hasOrbitSuccessor = new Set();
+      for (const t of orbitTasks) {
+        const preds = (t.dependsOn || []).filter(d => orbitById.has(d) && d !== t.id);
+        for (const p of preds) {
+          hasOrbitSuccessor.add(p);
+          orbitEdges.push({
+            from: p,
+            to: t.id,
+            weight: 1.35,
+            kind: t.taskState === 'queued' ? 'queue' : 'dep',
+          });
+        }
+      }
+      for (const t of orbitTasks) {
+        if (!hasOrbitSuccessor.has(t.id) && t.taskState !== 'ready_archive') {
+          const gateBlob = `${t.task || ''} ${t.target || ''} ${t.label || ''}`;
+          if (RELEASE_GATE_RE.test(gateBlob)) {
+            orbitEdges.push({
+              from: t.id,
+              to: 'SHIP',
+              weight: 1.35,
+              kind: t.taskState === 'queued' ? 'queue-summit' : 'summit',
+            });
+          }
+        }
+      }
+
+      // 2. Partition visible orbiting worlds into Strict 4-Band Vertical Orbital Architecture:
+      //    Band 0: SHIP (Top Crown)
+      //    Band 1: QUEUED (Waiting Queue Orbit, ordered by multi-hop dependency tier)
+      //    Band 2: ACTIVE / RESCUE / BLOCKED (Active Mission Belt, smart 2-sub-row split for 5+ nodes)
+      //    Band 3: READY_ARCHIVE (Pending-Archive Harvest Arc right above Black Hole)
+      //    Band 4: DONE_CLUSTER (Bottom Gargantua Black Hole)
       const queuedTasks = orbitTasks.filter(t => t.taskState === 'queued');
       const rawActiveTasks = orbitTasks.filter(t => t.taskState === 'running' || t.taskState === 'blocked');
       const readyTasks = orbitTasks.filter(t => t.taskState === 'ready_archive');
 
-      const activeTasks = orderActiveByDependencyClusters(rawActiveTasks, queuedTasks, orbitById);
-      const queueTiers = computeQueueHops(queuedTasks); // ascending hop: hop 0 closest to Band 2, hop N closest to SHIP
+      const clusteredActive = orderActiveByDependencyClusters(rawActiveTasks, queuedTasks, orbitById);
+      const queuedIdSet = new Set(queuedTasks.map(t => t.id));
+      const readyIdSet = new Set(readyTasks.map(t => t.id));
+      const activeSubRows = splitActiveIntoSubRows(clusteredActive, queuedIdSet, readyIdSet, orbitEdges);
+      const queueTiers = computeQueueHops(queuedTasks);
+      const queueTiersTopDown = [...queueTiers].sort((a, b) => b.hop - a.hop);
+      const readySubRows = chunkArray(readyTasks, 5);
 
       const expanded = state.doneExpanded;
       const doneColsPerRow = archivedTasks.length > 24 ? 7 : 6;
       const doneRowChunks = expanded ? chunkArray(archivedTasks, doneColsPerRow) : [];
 
-      const activePerRow = activeTasks.length <= 6 ? Math.max(1, activeTasks.length) : 5;
-      const activeSubRows = chunkArray(activeTasks, activePerRow);
-      const readySubRows = chunkArray(readyTasks, 5);
-      const maxQueuedCols = queueTiers.reduce((m, t) => Math.max(m, Math.min(5, t.items.length)), 0);
+      const queuedSubRowsList = [];
+      for (const tier of queueTiersTopDown) {
+        const subs = chunkArray(tier.items, 5);
+        for (const sub of subs) queuedSubRowsList.push({ hop: tier.hop, items: sub });
+      }
+
+      const maxQueuedCols = queuedSubRowsList.reduce((m, s) => Math.max(m, s.items.length), 0);
       const maxActiveCols = activeSubRows.reduce((m, r) => Math.max(m, r.length), 0);
       const maxReadyCols = readySubRows.reduce((m, r) => Math.max(m, r.length), 0);
       const maxDoneCols = doneRowChunks.reduce((m, r) => Math.max(m, r.length), 1);
@@ -2548,150 +3475,170 @@
         : Math.max(720, maxBandCols * 134 + 92);
       const CX = Math.round(W / 2);
 
-      const nodes = new Map();
-      const edges = [];
-
-      // Distinct 3D planet archetypes for concurrent running tasks (excluding RESCUE which has its own shader type)
-      const activeVisualSlot = new Map();
-      const runningNormal = activeTasks.filter(t => t.taskState === 'running' && !t.isRescue);
-      const usedArchetypes = new Set();
-      runningNormal.forEach((t, idx) => {
-        let arch = workerArchetypeIndex(t.id);
-        if (usedArchetypes.has(arch) && runningNormal.length <= 4) {
-          const prefOrder = [1, 0, 2, 3];
-          arch = prefOrder.find(a => !usedArchetypes.has(a)) ?? (idx % 4);
-        }
-        usedArchetypes.add(arch);
-        activeVisualSlot.set(t.id, arch);
-      });
-
       // Adaptive planet radii so crowded 10-planet views remain airy and collision-free
       const dense = orbitTasks.length >= 6;
       const shipR = expanded ? 27 : (dense ? 28 : 32);
-      const activeR = activeTasks.length >= 6 ? 19 : (activeTasks.length >= 4 ? 21 : 25);
-      const queuedR = Math.max(18, Math.min(21, activeR - 1));
+      const activeR = maxActiveCols >= 5 ? 19.5 : (activeSubRows.length >= 2 ? 21 : (clusteredActive.length >= 4 ? 21 : 25));
+      const queuedR = Math.max(18.5, Math.min(21, activeR - 0.5));
       const readyR = readyTasks.length >= 5 ? 19 : (dense ? 20 : 23);
       const bhR = expanded ? 26 : (dense ? 29 : 31);
 
-      // --- Compute Horizontal X Coordinates (Bottom-Up Dependency Alignment -> ZERO Crossing Lines!) ---
-      const computedX = new Map();
+      // 3. Precompute Vertical Band Y Coordinates & Build Sugiyama Layer Descriptors
       const bandMargin = Math.max(84, Math.round(W * 0.115));
-      const activeMinGap = activeTasks.length >= 6 ? 114 : 124;
-
-      // Band 2 X: Active Mission Belt spread across full 11%-89% horizontal arc
-      for (const sub of activeSubRows) {
-        const xs = spreadX(sub.length, W, bandMargin, 176);
-        sub.forEach((t, i) => computedX.set(t.id, xs[i]));
-      }
-
-      // Band 3 X: Ready-to-Archive Harvest Arc (bias toward any queued dependent or evenly centered)
-      for (const sub of readySubRows) {
-        const xs = spreadX(sub.length, W, Math.max(96, bandMargin + 20), 166);
-        sub.forEach((t, i) => computedX.set(t.id, xs[i]));
-      }
-
-      // Band 1 X: Waiting Queue Orbit (hop 0 first, then hop 1+, aligned directly above predecessors!)
-      const queuedSubRowsByHop = new Map();
-      for (const tier of queueTiers) {
-        const subRows = chunkArray(tier.items, 5);
-        queuedSubRowsByHop.set(tier.hop, subRows);
-        for (const sub of subRows) {
-          const fallbackXs = spreadX(sub.length, W, bandMargin + 10, 168);
-          const withIdeal = sub.map((t, i) => {
-            const preds = (t.dependsOn || []).filter(d => computedX.has(d));
-            const idealX = preds.length
-              ? preds.reduce((sum, d) => sum + computedX.get(d), 0) / preds.length
-              : fallbackXs[i];
-            return { task: t, idealX };
-          });
-          const relaxed = relaxRowX(withIdeal, W, bandMargin + 4, 114);
-          for (const r of relaxed) computedX.set(r.task.id, r.x);
-        }
-      }
-
-      // --- Place Vertical Bands Top-Down with Guaranteed Collision-Free Gaps ---
-      // Band 0: Summit Golden Planet (SHIP / 装机就绪)
       const shipY = expanded ? 56 : (dense ? 58 : 66);
-      nodes.set('SHIP', { ...shipNode, x: CX, y: shipY, r: shipR });
       let prevBottomY = shipY + shipR + (shipNode.subLabel ? 48 : 26);
 
-      // Band 1: Waiting Queue Orbit (rendered top-down from highest hop to hop 0)
-      const queueTiersTopDown = [...queueTiers].sort((a, b) => b.hop - a.hop);
-      if (queueTiersTopDown.length > 0) {
+      const sugiyamaLayers = [
+        { key: 'ship', band: 0, fixed: true, ids: ['SHIP'], y: shipY, margin: bandMargin, maxStep: 170, minGap: 116 },
+      ];
+
+      const queuedRowYs = [];
+      if (queuedSubRowsList.length > 0) {
         let qY = prevBottomY + 36 + queuedR + 10; // >= 36px clear gap beneath SHIP capsule pill!
-        queueTiersTopDown.forEach((tier, tIdx) => {
-          const subRows = queuedSubRowsByHop.get(tier.hop) || [tier.items];
-          subRows.forEach((sub, sIdx) => {
-            if (tIdx > 0 || sIdx > 0) qY += (queuedR * 2 + 64);
-            sub.forEach((t) => {
-              const x = computedX.get(t.id) ?? CX;
-              nodes.set(t.id, {
-                ...t,
-                x,
-                y: qY,
-                r: queuedR,
-                band: 1,
-                visualArchetype: workerArchetypeIndex(t.id),
-              });
-            });
-            prevBottomY = qY + queuedR + 40;
+        queuedSubRowsList.forEach((entry, idx) => {
+          if (idx > 0) qY += (queuedR * 2 + 64);
+          queuedRowYs.push(qY);
+          sugiyamaLayers.push({
+            key: `queued-h${entry.hop}-${idx}`,
+            band: 1,
+            fixed: false,
+            ids: entry.items.map(t => t.id),
+            y: qY,
+            margin: bandMargin + 4,
+            maxStep: 176,
+            minGap: 116,
           });
+          prevBottomY = qY + queuedR + 40;
         });
       }
 
-      // Band 2: Active Mission Belt (RUNNING / RESCUE / BLOCKED)
+      const activeRowYs = [];
       if (activeSubRows.length > 0) {
-        const gapBeforeActive = queueTiersTopDown.length > 0 ? 28 : 54;
+        const gapBeforeActive = queuedSubRowsList.length > 0 ? 28 : 54;
         let aY = prevBottomY + gapBeforeActive + activeR + 12;
         activeSubRows.forEach((sub, sIdx) => {
           if (sIdx > 0) aY += (activeR * 2 + 64);
-          let maxRowBottom = aY + activeR + 26;
-          sub.forEach((t, idx) => {
-            const x = computedX.get(t.id) ?? CX;
-            const norm = sub.length > 1 ? ((x - CX) / Math.max(1, W * 0.42)) : 0;
-            const waveOffset = sub.length >= 5
-              ? (idx % 2 === 0 ? -7 : 7)
-              : (sub.length >= 3 ? Math.round(norm * norm * 10) : 0);
-            const ny = aY + waveOffset;
-            nodes.set(t.id, {
-              ...t,
-              x,
-              y: ny,
-              r: activeR,
-              band: 2,
-              visualArchetype: activeVisualSlot.has(t.id) ? activeVisualSlot.get(t.id) : workerArchetypeIndex(t.id),
-            });
-            maxRowBottom = Math.max(maxRowBottom, ny + activeR + 26);
+          activeRowYs.push(aY);
+          sugiyamaLayers.push({
+            key: `active-${sIdx}`,
+            band: 2,
+            fixed: false,
+            ids: sub.map(t => t.id),
+            y: aY,
+            margin: bandMargin,
+            maxStep: 182,
+            minGap: maxActiveCols >= 5 ? 114 : 124,
           });
-          prevBottomY = maxRowBottom;
+          prevBottomY = aY + activeR + 30;
         });
       }
 
-      // Band 3: Ready-to-Archive Harvest Arc (poised calmly right above the Black Hole)
+      const readyRowYs = [];
       if (readySubRows.length > 0) {
-        const gapBeforeReady = (activeSubRows.length > 0 || queueTiersTopDown.length > 0) ? 30 : 62;
+        const gapBeforeReady = (activeSubRows.length > 0 || queuedSubRowsList.length > 0) ? 30 : 62;
         let rY = prevBottomY + gapBeforeReady + readyR + 12;
         readySubRows.forEach((sub, sIdx) => {
           if (sIdx > 0) rY += (readyR * 2 + 60);
-          let maxRowBottom = rY + readyR + 26;
-          sub.forEach((t) => {
-            const x = computedX.get(t.id) ?? CX;
-            const norm = sub.length > 1 ? ((x - CX) / Math.max(1, W * 0.36)) : 0;
-            const arcOffset = sub.length >= 2 ? Math.round(-norm * norm * 8) : 0;
-            const ny = rY + arcOffset;
-            nodes.set(t.id, {
-              ...t,
-              x,
-              y: ny,
-              r: readyR,
-              band: 3,
-              visualArchetype: 8,
-            });
-            maxRowBottom = Math.max(maxRowBottom, ny + readyR + 26);
+          readyRowYs.push(rY);
+          sugiyamaLayers.push({
+            key: `ready-${sIdx}`,
+            band: 3,
+            fixed: false,
+            ids: sub.map(t => t.id),
+            y: rY,
+            margin: Math.max(92, bandMargin + 8),
+            maxStep: 176,
+            minGap: 118,
           });
-          prevBottomY = maxRowBottom;
+          prevBottomY = rY + readyR + 28;
         });
       }
+
+      // 4. Run Global Minimum-Crossing Sugiyama Solver (3 alternating sweeps + order-preserving alignment)
+      const solved = solveSugiyamaLayout(sugiyamaLayers, orbitEdges, W);
+      const computedX = solved.computedX;
+
+      // 5. Materialize Positioned Nodes using Solved Optimal Order & Coordinates
+      const nodes = new Map();
+      const edges = orbitEdges.slice();
+
+      nodes.set('SHIP', {
+        ...shipNode,
+        x: CX,
+        y: shipY,
+        r: shipR,
+        band: 0,
+        subRow: 0,
+        planetSpec: SHIP_PLANET_SPEC,
+      });
+
+      let layCursor = 1;
+      queuedSubRowsList.forEach((_entry, idx) => {
+        const qY = queuedRowYs[idx];
+        const orderedIds = sugiyamaLayers[layCursor++].ids;
+        orderedIds.forEach((id) => {
+          const t = orbitById.get(id);
+          if (!t) return;
+          const x = computedX.get(id) ?? CX;
+          nodes.set(id, {
+            ...t,
+            x,
+            y: qY,
+            r: queuedR,
+            band: 1,
+            subRow: idx,
+          });
+        });
+      });
+
+      let maxActiveBottom = prevBottomY;
+      activeSubRows.forEach((_sub, sIdx) => {
+        const aY = activeRowYs[sIdx];
+        const orderedIds = sugiyamaLayers[layCursor++].ids;
+        orderedIds.forEach((id, idx) => {
+          const t = orbitById.get(id);
+          if (!t) return;
+          const x = computedX.get(id) ?? CX;
+          const norm = orderedIds.length > 1 ? ((x - CX) / Math.max(1, W * 0.42)) : 0;
+          const waveOffset = orderedIds.length >= 5
+            ? (idx % 2 === 0 ? -6 : 6)
+            : (orderedIds.length >= 3 ? Math.round(norm * norm * 8) : 0);
+          const ny = aY + waveOffset;
+          nodes.set(id, {
+            ...t,
+            x,
+            y: ny,
+            r: activeR,
+            band: 2,
+            subRow: sIdx,
+          });
+          if (readySubRows.length === 0) maxActiveBottom = Math.max(maxActiveBottom, ny + activeR + 26);
+        });
+      });
+
+      let finalOrbitBottom = readySubRows.length > 0 ? prevBottomY : maxActiveBottom;
+      readySubRows.forEach((_sub, sIdx) => {
+        const rY = readyRowYs[sIdx];
+        const orderedIds = sugiyamaLayers[layCursor++].ids;
+        orderedIds.forEach((id) => {
+          const t = orbitById.get(id);
+          if (!t) return;
+          const x = computedX.get(id) ?? CX;
+          const norm = orderedIds.length > 1 ? ((x - CX) / Math.max(1, W * 0.36)) : 0;
+          const arcOffset = orderedIds.length >= 2 ? Math.round(-norm * norm * 6) : 0;
+          const ny = rY + arcOffset;
+          nodes.set(id, {
+            ...t,
+            x,
+            y: ny,
+            r: readyR,
+            band: 3,
+            subRow: sIdx,
+          });
+          finalOrbitBottom = Math.max(finalOrbitBottom, ny + readyR + 26);
+        });
+      });
+      prevBottomY = Math.max(prevBottomY, finalOrbitBottom);
 
       // Band 4: Bottom Gargantua Black Hole Singularity
       let pendingCrossing = 0;
@@ -2712,6 +3659,8 @@
           x: CX,
           y: bhY,
           r: bhR,
+          band: 4,
+          subRow: 0,
           label: expanded ? `收起黑洞 (${displayedArchivedCount})` : (displayedArchivedCount > 0 ? '已归档黑洞 · 点此展开' : '黑洞 · 等待归档'),
           count: displayedArchivedCount,
           group: 'done',
@@ -2733,7 +3682,7 @@
           chunk.forEach((t, i) => {
             const norm = chunk.length > 1 ? (i / (chunk.length - 1)) * 2 - 1 : 0;
             const arcY = Math.round(remY + norm * norm * 9);
-            nodes.set(t.id, { ...t, x: xs[i], y: arcY, r: 15.5, isCapturedRemnant: true });
+            nodes.set(t.id, { ...t, x: xs[i], y: arcY, r: 15.5, band: 5, subRow: doneRowIds.length, isCapturedRemnant: true });
             ids.push(t.id);
           });
           doneRowIds.push(ids);
@@ -2742,40 +3691,8 @@
         bottomY = remY + 20;
       }
 
-      // 5. De-Spaghetti Orbital Trajectories:
-      //    - ZERO passive lines down to Black Hole! (Replaced by Black Hole's concentric gravity aura ring)
-      //    - ZERO redundant fan-in lines from unrelated planets up to SHIP!
-      //    - ONLY real dependency edges (predecessor -> dependent) + true release/OTA gate -> SHIP!
-      const hasOrbitSuccessor = new Set();
-      for (const t of orbitTasks) {
-        const preds = (t.dependsOn || []).filter(d => orbitById.has(d) && d !== t.id);
-        for (const p of preds) {
-          hasOrbitSuccessor.add(p);
-          edges.push({
-            from: p,
-            to: t.id,
-            weight: 1.35,
-            kind: t.taskState === 'queued' ? 'queue' : 'dep',
-          });
-        }
-      }
-
-      if (orbitTasks.length === 0) {
-        if (showBlackHole) edges.push({ from: bhId, to: 'SHIP', weight: 1.45, kind: 'summit' });
-      } else {
-        for (const t of orbitTasks) {
-          if (!hasOrbitSuccessor.has(t.id) && t.taskState !== 'ready_archive') {
-            const gateBlob = `${t.task || ''} ${t.target || ''} ${t.label || ''}`;
-            if (RELEASE_GATE_RE.test(gateBlob)) {
-              edges.push({
-                from: t.id,
-                to: 'SHIP',
-                weight: 1.35,
-                kind: t.taskState === 'queued' ? 'queue-summit' : 'summit',
-              });
-            }
-          }
-        }
+      if (orbitTasks.length === 0 && showBlackHole) {
+        edges.push({ from: bhId, to: 'SHIP', weight: 1.45, kind: 'summit' });
       }
 
       if (expanded && showBlackHole && doneRowIds.length) {
@@ -2791,7 +3708,20 @@
       }
 
       const H = Math.max(520, bottomY);
-      return { viewBox: `0 0 ${W} ${H}`, width: W, height: H, nodes, edges };
+      return {
+        viewBox: `0 0 ${W} ${H}`,
+        width: W,
+        height: H,
+        nodes,
+        edges,
+        layoutMeta: {
+          layers: solved.orderedLayers,
+          straightCrossings: solved.straightCrossings,
+          spanningPassthroughs: solved.spanningPassthroughs,
+          totalWireDx: solved.totalWireDx,
+          sweepsRun: solved.sweepsRun,
+        },
+      };
     }
 
     function getConnectedSet(focusId, edges) {
@@ -3016,36 +3946,42 @@
       const isQueued = n.taskState === 'queued';
       const isReady = n.taskState === 'ready_archive';
       const isRescue = Boolean(n.isRescue || /^RESCUE/i.test(String(n.badge || '')));
-      const archetype = (typeof n.visualArchetype === 'number') ? n.visualArchetype : workerArchetypeIndex(n.id);
-      const hasWideRing = !isBlocked && (isQueued || isReady || isRescue || archetype === 1 || archetype === 3);
+      const spec = getNodePlanetSpec(n);
+      const hasWideRing = Boolean(spec.hasRing);
 
-      let fallbackGrad = 'url(#planet-ocean-grad)';
-      let rimColor = '#7dd3fc';
+      // Model planet fallback gradient (strictly driven by model species, NEVER overwritten by status!)
+      const specGradId = `planet-spec-${safeSvgId(spec.paletteKey)}`;
+      const fallbackGrad = `url(#${specGradId})`;
+      const rimColor = isReady ? '#6ee7b7'
+        : isBlocked ? '#fb7185'
+        : isRescue ? '#e879f9'
+        : isQueued ? '#fcd34d'
+        : (spec.rimCss || '#7dd3fc');
+      const fallbackRingHtml = spec.hasRing ? `
+        <ellipse cx="0" cy="0" rx="${(r * 1.66).toFixed(1)}" ry="${(r * 0.44).toFixed(1)}"
+          transform="rotate(${(spec.ringTilt * -57.3).toFixed(1)})"
+          fill="none" stroke="${spec.ringCss || '#93c5fd'}" stroke-width="2.1" opacity="0.78" />
+      ` : '';
+
+      // Status is strictly orthogonal: expressed via outer orbital halo / badge / pill ONLY!
       let orbitAddonHtml = '';
-
       if (isReady) {
-        fallbackGrad = 'url(#planet-ready-grad)';
-        rimColor = '#6ee7b7';
         orbitAddonHtml = `
-          <circle cx="0" cy="0" r="${(r + 6).toFixed(1)}" fill="none" stroke="rgba(52, 211, 153, 0.56)" stroke-width="1.6" stroke-dasharray="5 3" class="ready-halo-pulse" pointer-events="none" />
+          <circle cx="0" cy="0" r="${(r + 6.5).toFixed(1)}" fill="none" stroke="rgba(52, 211, 153, 0.72)" stroke-width="1.65" stroke-dasharray="5 3" class="ready-halo-pulse" pointer-events="none" />
           <g transform="translate(${(r * 0.95).toFixed(1)}, ${(-r * 0.92).toFixed(1)})" pointer-events="none">
             <rect x="-23" y="-8.5" width="46" height="17" rx="8.5" fill="rgba(4, 34, 24, 0.95)" stroke="#34d399" stroke-width="1.2" />
             <text x="0" y="3.4" text-anchor="middle" fill="#a7f3d0" font-size="8.8" font-weight="700">✓ 待归档</text>
           </g>
         `;
       } else if (isBlocked) {
-        fallbackGrad = 'url(#planet-volcanic-grad)';
-        rimColor = '#fb7185';
         orbitAddonHtml = `
-          <circle cx="0" cy="0" r="${(r + 5).toFixed(1)}" fill="none" stroke="#fb7185" stroke-width="1.8" class="orb-pulse" pointer-events="none" />
+          <circle cx="0" cy="0" r="${(r + 5.5).toFixed(1)}" fill="none" stroke="#fb7185" stroke-width="1.9" class="orb-pulse" pointer-events="none" />
           <g transform="translate(${(r * 0.85).toFixed(1)}, ${(-r * 0.82).toFixed(1)})">
             <circle cx="0" cy="0" r="7.5" fill="#e11d48" stroke="#050712" stroke-width="1.6" />
             <text x="0" y="3.8" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">!</text>
           </g>
         `;
       } else if (isRescue) {
-        fallbackGrad = 'url(#planet-rescue-grad)';
-        rimColor = '#e879f9';
         const engTag = (String(n.badge || '').match(/RESCUE\(([^)]+)\)/i) || [])[1] || 'rescue';
         const pillTxt = `⚡ ${engTag}`.slice(0, 10);
         orbitAddonHtml = `
@@ -3056,36 +3992,18 @@
           </g>
         `;
       } else if (isQueued) {
-        fallbackGrad = 'url(#planet-amber-grad)';
-        rimColor = '#fcd34d';
         orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 5.5).toFixed(1)}" fill="none" stroke="rgba(251, 191, 36, 0.78)" stroke-width="1.45" stroke-dasharray="4 3.5" pointer-events="none" />
           <g transform="translate(${(r * 0.88).toFixed(1)}, ${(-r * 0.82).toFixed(1)})" pointer-events="none">
             <rect x="-15" y="-7.5" width="30" height="15" rx="7.5" fill="rgba(28, 16, 4, 0.92)" stroke="#f59e0b" stroke-width="1.05" />
             <text x="0" y="3.1" text-anchor="middle" fill="#fde68a" font-size="8.6" font-weight="700">排队</text>
           </g>
         `;
-      } else if (archetype === 0) {
-        fallbackGrad = 'url(#planet-ocean-grad)';
-        rimColor = '#7dd3fc';
-        orbitAddonHtml = `
-          <circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(56, 189, 248, 0.45)" stroke-width="1.4" class="orb-pulse" pointer-events="none" />
-          <g class="planet-orbit-cw" pointer-events="none"><circle cx="${(r + 10).toFixed(1)}" cy="0" r="2.7" fill="#e0f2fe" /></g>
-        `;
-      } else if (archetype === 1) {
-        fallbackGrad = 'url(#planet-saturn-grad)';
-        rimColor = '#a5b4fc';
-        orbitAddonHtml = `<circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(129, 140, 248, 0.42)" stroke-width="1.35" class="orb-pulse" pointer-events="none" />`;
-      } else if (archetype === 2) {
-        fallbackGrad = 'url(#planet-teal-grad)';
-        rimColor = '#67e8f9';
-        orbitAddonHtml = `
-          <circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(34, 211, 238, 0.45)" stroke-width="1.4" class="orb-pulse" pointer-events="none" />
-          <g class="planet-orbit-ccw" pointer-events="none"><circle cx="0" cy="${-(r + 10).toFixed(1)}" r="2.5" fill="#fde68a" /></g>
-        `;
       } else {
-        fallbackGrad = 'url(#planet-amethyst-grad)';
-        rimColor = '#d8b4fe';
-        orbitAddonHtml = `<circle cx="0" cy="0" r="${(r + 4).toFixed(1)}" fill="none" stroke="rgba(192, 132, 252, 0.45)" stroke-width="1.35" class="orb-pulse" pointer-events="none" />`;
+        orbitAddonHtml = `
+          <circle cx="0" cy="0" r="${(r + 4.2).toFixed(1)}" fill="none" stroke="${spec.rimCss || '#7dd3fc'}" stroke-opacity="0.48" stroke-width="1.4" class="orb-pulse" pointer-events="none" />
+          ${!spec.hasRing ? `<g class="planet-orbit-cw" pointer-events="none"><circle cx="${(r + 9.5).toFixed(1)}" cy="0" r="2.4" fill="${spec.rimCss || '#e0f2fe'}" /></g>` : ''}
+        `;
       }
 
       const idSize = n.id.length > 4 ? 11 : 12.2;
@@ -3098,16 +4016,19 @@
           class="tree-node planet-node ${isReady ? 'ready-archive-node' : ''} ${isQueued ? 'queued-node' : ''} ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}"
           data-node-id="${escHtml(n.id)}"
           data-state="${escHtml(n.taskState)}"
+          data-model="${escHtml(spec.normalizedModel || n.normalizedModel || '')}"
+          data-palette="${escHtml(spec.paletteKey)}"
           tabindex="0"
           role="button"
-          aria-label="${escHtml(n.id)} ${escHtml(n.label)}${isReady ? '，已完成待归档' : ''}"
+          aria-label="${escHtml(n.id)} ${escHtml(n.label)} (${escHtml(spec.displayName || n.model || '')})${isReady ? '，已完成待归档' : ''}"
         >
           <g class="node-pos" transform="translate(${x}, ${y})">
             <circle cx="0" cy="0" r="${(r + 9).toFixed(1)}" fill="transparent" />
             <g class="node-core-group">
               ${orbitAddonHtml}
 
-              <g class="planet-body webgl-hide-fallback" pointer-events="none">
+              <g class="planet-body webgl-hide-fallback" opacity="${isQueued ? '0.84' : '1'}" pointer-events="none">
+                ${fallbackRingHtml}
                 <circle cx="0" cy="0" r="${r}" fill="${fallbackGrad}" />
                 <circle cx="0" cy="0" r="${r}" fill="url(#planet-terminator)" opacity="0.72" />
                 <circle cx="0" cy="0" r="${r}" fill="none" stroke="${rimColor}" stroke-width="${isReady ? 1.8 : 1.2}" opacity="0.88" />
@@ -3336,7 +4257,36 @@
       };
     }
 
-    function routeEdge(a, b, allNodes, viewport, edgeIndex = 0) {
+    function sampleCandidatePolyline(cand, steps = 20) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) pts.push(cand.sample(i / steps));
+      return pts;
+    }
+
+    function polylinesCross(ptsA, ptsB) {
+      for (let i = 0; i < ptsA.length - 1; i++) {
+        const a0 = ptsA[i], a1 = ptsA[i + 1];
+        for (let j = 0; j < ptsB.length - 1; j++) {
+          const b0 = ptsB[j], b1 = ptsB[j + 1];
+          if (segmentsProperlyCross(a0.x, a0.y, a1.x, a1.y, b0.x, b0.y, b1.x, b1.y)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function countPolylineCrossingsWithExisting(candPts, existingRoutes, fromId, toId) {
+      if (!existingRoutes || !existingRoutes.length) return 0;
+      let count = 0;
+      for (const r of existingRoutes) {
+        if (r.from === fromId || r.from === toId || r.to === fromId || r.to === toId) continue;
+        if (polylinesCross(candPts, r.samples)) count++;
+      }
+      return count;
+    }
+
+    function routeEdge(a, b, allNodes, viewport, edgeIndex = 0, existingRoutes = []) {
       const W = (viewport && viewport.width) ? viewport.width : 720;
       const H = (viewport && viewport.height) ? viewport.height : 600;
       const obstacles = buildEdgeObstacles(allNodes, a.id, b.id);
@@ -3421,12 +4371,14 @@
         for (const cand of candidates) {
           const ev = evalEdgeCandidate(cand, obstacles, viewport, checkLabels, circlePadOverride);
           if (ev.collides || ev.outOfBounds) continue;
+          const samples = sampleCandidatePolyline(cand, 20);
+          const crossings = countPolylineCrossingsWithExisting(samples, existingRoutes, a.id, b.id);
           const tierPenalty = cand.tier === 0 ? 0 : (cand.tier === 1 ? 14 : (cand.tier === 2 ? 30 : 65));
           const clearanceBonus = Math.min(ev.minClearance, 36) * 1.45;
-          const score = ev.length + tierPenalty - clearanceBonus;
+          const score = crossings * 1500 + ev.length + tierPenalty - clearanceBonus;
           if (score < bestScore) {
             bestScore = score;
-            best = { d: cand.d, minClearance: ev.minClearance, length: ev.length, tier: cand.tier, collides: false };
+            best = { d: cand.d, minClearance: ev.minClearance, length: ev.length, tier: cand.tier, collides: false, samples, crossings };
           }
         }
         return best;
@@ -3446,10 +4398,20 @@
           const ev = evalEdgeCandidate(cand, obstacles, viewport, false, 16);
           if (ev.minClearance > maxClr) {
             maxClr = ev.minClearance;
-            fallbackBest = { d: cand.d, minClearance: ev.minClearance, length: ev.length, tier: cand.tier, collides: ev.collides };
+            const samples = sampleCandidatePolyline(cand, 20);
+            fallbackBest = {
+              d: cand.d,
+              minClearance: ev.minClearance,
+              length: ev.length,
+              tier: cand.tier,
+              collides: ev.collides,
+              samples,
+              crossings: countPolylineCrossingsWithExisting(samples, existingRoutes, a.id, b.id),
+            };
           }
         }
-        chosen = fallbackBest || { d: makeQuadCandidate(a, b, mx, my, 0).d, minClearance: 0, length: dist, tier: 0, collides: true };
+        const fbCand = makeQuadCandidate(a, b, mx, my, 0);
+        chosen = fallbackBest || { d: fbCand.d, minClearance: 0, length: dist, tier: 0, collides: true, samples: sampleCandidatePolyline(fbCand, 20), crossings: 0 };
       }
       return chosen;
     }
@@ -3540,8 +4502,20 @@
       `;
 
       const edgeDefs = [];
+      const specGradSeen = new Set();
+      for (const n of scene.nodes.values()) {
+        if (n.isCluster || n.id === 'SHIP' || n.isCapturedRemnant || n.taskState === 'archived') continue;
+        const spec = getNodePlanetSpec(n);
+        if (spec && !specGradSeen.has(spec.paletteKey)) {
+          specGradSeen.add(spec.paletteKey);
+          const cols = spec.cssColors || ['#bae6fd', '#2563eb', '#091538'];
+          edgeDefs.push(`<radialGradient id="planet-spec-${safeSvgId(spec.paletteKey)}" cx="30%" cy="26%" r="74%"><stop offset="0%" stop-color="${cols[0]}" /><stop offset="44%" stop-color="${cols[1]}" /><stop offset="100%" stop-color="${cols[2]}" /></radialGradient>`);
+        }
+      }
+
       const edgeMarkup = [];
       const routeStats = [];
+      const routedRoutes = [];
       const viewportBox = { width: scene.width, height: scene.height };
       let edgeIdx = 0;
       for (const e of scene.edges) {
@@ -3550,8 +4524,9 @@
         if (!a || !b) continue;
         edgeIdx++;
 
-        const routed = routeEdge(a, b, scene.nodes, viewportBox, edgeIdx - 1);
+        const routed = routeEdge(a, b, scene.nodes, viewportBox, edgeIdx - 1, routedRoutes);
         const d = routed.d;
+        routedRoutes.push({ from: e.from, to: e.to, samples: routed.samples || [] });
         routeStats.push({
           from: e.from,
           to: e.to,
@@ -3598,11 +4573,90 @@
         }
         edgeMarkup.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${e.weight || 1.35}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linecap="round" opacity="${opacity}" data-base-opacity="${opacity}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}" data-edge-kind="${escHtml(e.kind || 'dep')}" class="tree-edge tree-edge-main ${anim} ${focusCls}" />`);
       }
+      // Compute exact pairwise crossings among all rendered edge curves
+      let routedCrossings = 0;
+      for (let i = 0; i < routedRoutes.length; i++) {
+        const ri = routedRoutes[i];
+        for (let j = i + 1; j < routedRoutes.length; j++) {
+          const rj = routedRoutes[j];
+          if (ri.from === rj.from || ri.from === rj.to || ri.to === rj.from || ri.to === rj.to) continue;
+          if (polylinesCross(ri.samples, rj.samples)) routedCrossings++;
+        }
+      }
+
       window.__COSMOS_ROUTES__ = {
         edgeCount: routeStats.length,
         collisionCount: routeStats.filter(r => r.collides).length,
+        crossingCount: routedCrossings,
         minClearance: routeStats.length ? Math.min(...routeStats.map(r => r.minClearance)) : null,
         edges: routeStats,
+      };
+
+      // Expose read-only inspection map for QA & telemetry (Sugiyama layout + deterministic model-planet registry)
+      const debugNodes = {};
+      const debugNodeSpecs = {};
+      const visibleModelCounts = new Map();
+      for (const n of scene.nodes.values()) {
+        const spec = n.isCluster ? null : getNodePlanetSpec(n);
+        debugNodes[n.id] = {
+          id: n.id,
+          x: n.x,
+          y: n.y,
+          r: n.r,
+          band: typeof n.band === 'number' ? n.band : null,
+          subRow: typeof n.subRow === 'number' ? n.subRow : null,
+          taskState: n.taskState,
+          model: n.model || '',
+          normalizedModel: n.normalizedModel || '',
+        };
+        if (!n.isCluster && n.id !== 'SHIP' && !n.isCapturedRemnant && n.taskState !== 'archived' && spec) {
+          const norm = spec.normalizedModel || n.normalizedModel || normalizeModelKey(n.model, n);
+          debugNodeSpecs[n.id] = {
+            id: n.id,
+            model: n.model || '',
+            normalizedModel: norm,
+            displayName: spec.displayName || n.modelDisplay || norm,
+            archetypeId: spec.archetypeId,
+            paletteKey: spec.paletteKey,
+            hasRing: Boolean(spec.hasRing),
+            speciesName: spec.speciesName,
+            surfaceStyle: spec.surfaceStyle,
+            statusMode: nodeStatusShaderMode(n),
+            taskState: n.taskState,
+          };
+          const prev = visibleModelCounts.get(norm);
+          if (prev) prev.count++;
+          else visibleModelCounts.set(norm, {
+            normalizedModel: norm,
+            displayName: spec.displayName || n.modelDisplay || norm,
+            count: 1,
+            archetypeId: spec.archetypeId,
+            paletteKey: spec.paletteKey,
+            hasRing: Boolean(spec.hasRing),
+            speciesName: spec.speciesName,
+            cssColors: spec.cssColors,
+            ringCss: spec.ringCss,
+          });
+        }
+      }
+
+      window.__boardDebug = {
+        webglActive: skyState.usingWebGL,
+        shaderErrors: (skyState.webgl && skyState.webgl.shaderErrors) ? skyState.webgl.shaderErrors.slice() : (skyState.shaderErrors || []).slice(),
+        layout: {
+          width: scene.width,
+          height: scene.height,
+          layers: scene.layoutMeta ? scene.layoutMeta.layers : [],
+          straightCrossings: scene.layoutMeta ? scene.layoutMeta.straightCrossings : 0,
+          spanningPassthroughs: scene.layoutMeta ? scene.layoutMeta.spanningPassthroughs : 0,
+          routedCrossings,
+          totalWireDx: scene.layoutMeta ? scene.layoutMeta.totalWireDx : 0,
+          sweepsRun: scene.layoutMeta ? scene.layoutMeta.sweepsRun : 0,
+        },
+        nodes: debugNodes,
+        nodeSpecs: debugNodeSpecs,
+        visibleModels: Array.from(visibleModelCounts.values()).sort((a, b) => (b.count - a.count) || a.normalizedModel.localeCompare(b.normalizedModel)),
+        routes: window.__COSMOS_ROUTES__,
       };
 
       const nodeMarkup = [];
@@ -3761,6 +4815,7 @@
       // Cancel any conflicting glide on this node
       orbitGlides.delete(id);
 
+      const spec = getNodePlanetSpec(node);
       const anim = {
         id,
         galaxyIdx,
@@ -3786,8 +4841,13 @@
         labelOpacity: 0,
         edgeFactor: 0,
         arrived: false,
-        type: nodePlanetShaderType(node),
-        seed: workerSeed(id),
+        type: spec.surfaceStyle,
+        seed: spec.seed,
+        colA: spec.colA,
+        colB: spec.colB,
+        colC: spec.colC,
+        ringSpec: [spec.ringStyle || 0, spec.ringTilt || 0],
+        statusMode: nodeStatusShaderMode(node),
       };
 
       galaxyBirthAnims.set(id, anim);
@@ -3886,7 +4946,23 @@
       if (!currentScene) return map;
       for (const n of currentScene.nodes.values()) {
         const sc = getSvgNodeScreenCoords(n.x, n.y, n.r);
-        if (sc) map.set(n.id, { ...sc, svgX: n.x, svgY: n.y, svgR: n.r, type: nodePlanetShaderType(n), seed: workerSeed(n.id), label: n.label });
+        const spec = n.isCluster ? null : getNodePlanetSpec(n);
+        if (sc) {
+          map.set(n.id, {
+            ...sc,
+            svgX: n.x,
+            svgY: n.y,
+            svgR: n.r,
+            type: spec ? spec.surfaceStyle : 0,
+            seed: spec ? spec.seed : 0.31,
+            colA: spec ? spec.colA : [0.08, 0.22, 0.58],
+            colB: spec ? spec.colB : [0.26, 0.62, 0.94],
+            colC: spec ? spec.colC : [0.62, 0.90, 1.00],
+            ringSpec: spec ? [spec.ringStyle || 0, spec.ringTilt || 0] : [0, 0],
+            statusMode: nodeStatusShaderMode(n),
+            label: n.label,
+          });
+        }
       }
       return map;
     }
@@ -3960,12 +5036,18 @@
       if (absorbingAnims.has(id)) return;
       const now = performance.now();
       const bhTarget = getBlackHoleScreenTarget();
+      const fallbackSpec = PLANET_SPECIES_CATALOG[2];
       const snap = startSnapshot || prevNodeScreenMap.get(id) || {
         cx: window.innerWidth * 0.5,
         cy: window.innerHeight * 0.42,
         rPx: 24,
-        type: 8.0,
-        seed: workerSeed(id),
+        type: fallbackSpec.surfaceStyle,
+        seed: fallbackSpec.seed,
+        colA: fallbackSpec.colA,
+        colB: fallbackSpec.colB,
+        colC: fallbackSpec.colC,
+        ringSpec: [fallbackSpec.ringStyle, fallbackSpec.ringTilt],
+        statusMode: 2.0,
         label: id,
       };
 
@@ -4004,8 +5086,13 @@
         bhX: bhTarget.cx,
         bhY: bhTarget.cy,
         bhR: bhTarget.rPx || 30,
-        type: typeof snap.type === 'number' ? snap.type : 8.0,
-        seed: typeof snap.seed === 'number' ? snap.seed : workerSeed(id),
+        type: typeof snap.type === 'number' ? snap.type : 1.0,
+        seed: typeof snap.seed === 'number' ? snap.seed : 0.43,
+        colA: snap.colA || [0.02, 0.22, 0.46],
+        colB: snap.colB || [0.06, 0.66, 0.80],
+        colC: snap.colC || [0.36, 0.92, 0.98],
+        ringSpec: snap.ringSpec || [0, 0],
+        statusMode: typeof snap.statusMode === 'number' ? snap.statusMode : 2.0,
         trail: [],
         particles,
         horizonCrossed: false,
@@ -4652,6 +5739,8 @@
           const q = mapQuad(nx, ny, n.r * 2.85 * hoverScale);
           bhActor = { ...q, dimmed: isDimmed, flare: bhFlarePeak };
         } else {
+          const spec = getNodePlanetSpec(n);
+          const statusMode = nodeStatusShaderMode(n);
           const birth = galaxyBirthAnims.get(n.id);
           if (birth && birth.progress < 1) {
             if (birth.curOpacity <= 0.004) continue;
@@ -4660,8 +5749,13 @@
               cx: birth.curX,
               cy: birth.curY,
               halfPx: Math.max(4, qBase.halfPx * Math.max(0.06, birth.curScale)),
-              type: nodePlanetShaderType(n),
-              seed: workerSeed(n.id),
+              type: spec.surfaceStyle,
+              seed: spec.seed,
+              colA: spec.colA,
+              colB: spec.colB,
+              colC: spec.colC,
+              ringSpec: [spec.ringStyle || 0, spec.ringTilt || 0],
+              statusMode,
               selected: isSelected || isHovered,
               dimmed: false,
               tidal: [1, 0, 0, 0],
@@ -4671,8 +5765,13 @@
             const q = mapQuad(nx, ny, n.r * 2.1 * hoverScale * gScale);
             planetActors.push({
               ...q,
-              type: nodePlanetShaderType(n),
-              seed: workerSeed(n.id),
+              type: spec.surfaceStyle,
+              seed: spec.seed,
+              colA: spec.colA,
+              colB: spec.colB,
+              colC: spec.colC,
+              ringSpec: [spec.ringStyle || 0, spec.ringTilt || 0],
+              statusMode,
               selected: isSelected || isHovered,
               dimmed: isDimmed,
               tidal: [1, 0, 0, 0],
@@ -4691,6 +5790,11 @@
           halfPx: Math.max(10, anim.curR * 2.35),
           type: anim.type,
           seed: anim.seed,
+          colA: anim.colA,
+          colB: anim.colB,
+          colC: anim.colC,
+          ringSpec: anim.ringSpec || [0, 0],
+          statusMode: typeof anim.statusMode === 'number' ? anim.statusMode : 2.0,
           selected: true,
           dimmed: false,
           tidal: anim.tidal,
@@ -5963,11 +7067,13 @@
         viewList.classList.remove('flex');
         const scene = buildTreeScene(dir);
         renderSvgTree(scene);
+        renderModelLegendPopover();
       } else {
         viewTree.classList.add('hidden');
         viewTree.classList.remove('flex');
         viewList.classList.remove('hidden');
         viewList.classList.add('flex');
+        closeModelLegendPopover();
         renderListView();
       }
 
@@ -6303,7 +7409,110 @@
       catch (_) { window.prompt('复制安装链接：', url); }
       setTimeout(() => { btn.textContent = '复制安装链接'; }, 1600);
     });
-    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { closeNodeModal(); closeOtaModal(); } });
+    // Compact Discreet Model -> Planet Legend Popover (🪐 模型星体)
+    function buildModelSwatchSvg(item) {
+      const cols = item.cssColors || ['#bae6fd', '#2563eb', '#091538'];
+      const gid = `lg-sw-${safeSvgId(item.paletteKey || item.normalizedModel)}`;
+      const ringSvg = item.hasRing ? `
+        <ellipse cx="14" cy="10" rx="12.2" ry="3.3" transform="rotate(-16 14 10)"
+          fill="none" stroke="${escHtml(item.ringCss || cols[0])}" stroke-width="1.65" opacity="0.92" />
+      ` : '';
+      return `
+        <svg width="28" height="20" viewBox="0 0 28 20" class="shrink-0 overflow-visible" aria-hidden="true">
+          <defs>
+            <radialGradient id="${gid}" cx="32%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="${escHtml(cols[0])}" />
+              <stop offset="46%" stop-color="${escHtml(cols[1])}" />
+              <stop offset="100%" stop-color="${escHtml(cols[2])}" />
+            </radialGradient>
+          </defs>
+          ${ringSvg}
+          <circle cx="14" cy="10" r="6.4" fill="url(#${gid})" stroke="rgba(255,255,255,0.28)" stroke-width="0.65" />
+          ${item.hasRing ? `<path d="M 3.2 12.6 Q 14 15.2 24.8 7.4" fill="none" stroke="${escHtml(item.ringCss || cols[0])}" stroke-width="1.45" stroke-linecap="round" opacity="0.94" />` : ''}
+        </svg>
+      `;
+    }
+
+    function renderModelLegendPopover() {
+      const listEl = document.getElementById('model-legend-list');
+      const cntEl = document.getElementById('model-legend-count');
+      const btnEl = document.getElementById('btn-model-legend');
+      if (!listEl || !cntEl) return;
+
+      const models = (window.__boardDebug && Array.isArray(window.__boardDebug.visibleModels))
+        ? window.__boardDebug.visibleModels
+        : [];
+      cntEl.textContent = `${models.length} 种`;
+      if (btnEl) {
+        btnEl.classList.toggle('hidden', models.length === 0);
+      }
+      if (!models.length) {
+        listEl.innerHTML = `<div class="text-xs text-slate-400 py-2 text-center">当前星域暂无在轨模型行星</div>`;
+        return;
+      }
+
+      listEl.innerHTML = models.map((m) => `
+        <div
+          class="model-legend-row flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-950/60 border border-indigo-300/15"
+          data-model-key="${escHtml(m.normalizedModel)}"
+          data-palette-key="${escHtml(m.paletteKey)}"
+        >
+          <div class="flex items-center gap-2 min-w-0">
+            ${buildModelSwatchSvg(m)}
+            <div class="min-w-0">
+              <div class="text-[11.5px] font-mono font-semibold text-slate-100 truncate" title="${escHtml(m.displayName)}">${escHtml(m.displayName)}</div>
+              <div class="text-[10px] text-slate-400 truncate">${escHtml(m.speciesName)}${m.hasRing ? ' · 星环' : ''}</div>
+            </div>
+          </div>
+          <span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-mono tabular-nums badge-chip text-sky-200 shrink-0">×${m.count}</span>
+        </div>
+      `).join('');
+    }
+
+    function setModelLegendOpen(open) {
+      const pop = document.getElementById('model-legend-popover');
+      const btn = document.getElementById('btn-model-legend');
+      if (!pop || !btn) return;
+      if (open) {
+        renderModelLegendPopover();
+        pop.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+        btn.classList.add('border-violet-300/80', 'bg-violet-950/70', 'text-white');
+      } else {
+        pop.classList.add('hidden');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('border-violet-300/80', 'bg-violet-950/70', 'text-white');
+      }
+    }
+
+    function closeModelLegendPopover() {
+      setModelLegendOpen(false);
+    }
+
+    const btnModelLegend = document.getElementById('btn-model-legend');
+    if (btnModelLegend) {
+      btnModelLegend.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const pop = document.getElementById('model-legend-popover');
+        setModelLegendOpen(Boolean(pop && pop.classList.contains('hidden')));
+      });
+    }
+    const btnModelLegendClose = document.getElementById('btn-model-legend-close');
+    if (btnModelLegendClose) {
+      btnModelLegendClose.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeModelLegendPopover();
+      });
+    }
+    document.addEventListener('click', (ev) => {
+      const pop = document.getElementById('model-legend-popover');
+      if (!pop || pop.classList.contains('hidden')) return;
+      if (!ev.target.closest('#model-legend-popover') && !ev.target.closest('#btn-model-legend')) {
+        closeModelLegendPopover();
+      }
+    });
+
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { closeNodeModal(); closeOtaModal(); closeModelLegendPopover(); } });
 
     // Thermal focus/visibility lifecycle: auto-freeze at 0fps when hidden or unfocused > 8s, instant wake on activity
     window.addEventListener('resize', () => { resizeSkyCanvas(); wakeLoop(450); });
@@ -6348,11 +7557,13 @@
     if (glDriver) {
       skyState.webgl = glDriver;
       skyState.usingWebGL = true;
+      skyState.shaderErrors = Array.isArray(glDriver.shaderErrors) ? glDriver.shaderErrors.slice() : [];
       document.body.classList.add('has-webgl-cosmos');
       skyCanvas.addEventListener('webglcontextlost', (ev) => {
         ev.preventDefault();
         glDriver.contextLost = true;
         skyState.usingWebGL = false;
+        if (window.__boardDebug) window.__boardDebug.webglActive = false;
         document.body.classList.remove('has-webgl-cosmos');
         updateSkyStatusPill();
       });

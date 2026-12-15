@@ -81,12 +81,15 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
    python3 "$BOARD_SCRIPTS/queue_board.py" --board "$SCRATCH/BOARD.md" \
      --id W33 --task "..." --model gpt-5.4 --after W32
    ```
-5. **Zero-CPU Wave Sentinel (`watch-wave.py`) & No Polling Spam**: Immediately after launching a detached wave, arm **one** zero-CPU background sentinel so `BLOCKED`/`FAILED` rows or wave exit wake the Chief-of-Staff automatically without polling:
+5. **Non-Blocking Detached Wave Sentinel (`watch-wave.py`) — Never Hold an Active Session Task**: **NEVER** launch `watch-wave.py` as an active agent `run_command` background task—an active session task keeps the conversation busy and forces user chat messages into `queued`. Always launch `watch-wave.py` fully detached via `nohup` so the shell call returns immediately (`0%` CPU, zero chat blocking) and triggers instant macOS notifications (`--notify`: `Basso` on `WORKER_BLOCKED`, `Glass` on `WAVE_COMPLETE`) plus optional JSON alert output (`--alert-file`):
    ```zsh
-   python3 "$SKILL_DIR/scripts/watch-wave.py" \
-     --board "$SCRATCH/BOARD.md" --pids "$PIPE_PID" --repo "$MAIN_REPO" --max-wait 3600
+   nohup python3 "$SKILL_DIR/scripts/watch-wave.py" \
+     --board "$SCRATCH/BOARD.md" --pids "$PIPE_PID" --repo "$MAIN_REPO" \
+     --max-wait 3600 --notify --daemon-safe \
+     --alert-file "$SCRATCH/sentinel_alert.json" \
+     > "$SCRATCH/watch_wave.log" 2>&1 < /dev/null &
    ```
-   - Uses `kqueue` (`KQ_FILTER_VNODE` on `BOARD.md`'s directory + `KQ_FILTER_PROC` on `--pids`, 0.0% CPU on macOS/BSD; 2s lightweight fallback on Linux) and exits immediately on `SENTINEL_EVENT=WORKER_BLOCKED` (with log tails), `SENTINEL_EVENT=WAVE_COMPLETE`, or `SENTINEL_EVENT=TIMEOUT_HEARTBEAT`.
+   - Uses `kqueue` (`KQ_FILTER_VNODE` on `BOARD.md`'s directory + `KQ_FILTER_PROC` on `--pids`, 0.0% CPU on macOS/BSD; 2s fallback on Linux), emits `SENTINEL_EVENT=WORKER_BLOCKED` (with log tails), `SENTINEL_EVENT=WAVE_COMPLETE`, or `SENTINEL_EVENT=TIMEOUT_HEARTBEAT`, and supports `--once` for non-blocking single-pass checks.
 6. **Static HTML Export (`render_board.py`)**: Run `python3 "$BOARD_SCRIPTS/render_board.py" --board "$SCRATCH/BOARD.md" --html "$OUTPUT_DIR/board.html" --refresh-template` anytime to re-sort (`Blocked -> Active -> Waiting -> Done`) and export a standalone single-file `board.html`.
 
 ### Pluggable Release / OTA QR Interface & Optional Wave-End Release Hook (`ota_latest.json` / `release_latest.json`)

@@ -222,6 +222,25 @@
     .sky-scroll::-webkit-scrollbar-track { background: transparent; }
     .sky-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 224, 0.24); border-radius: 9999px; }
     .sky-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 224, 0.44); }
+
+    .terminal-shell {
+      background: rgba(2, 5, 16, 0.92);
+      border: 1px solid rgba(148, 163, 224, 0.22);
+      box-shadow: inset 0 1px 0 rgba(148, 163, 224, 0.08);
+    }
+    .terminal-pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      height: 190px;
+      transition: height 160ms ease;
+    }
+    .terminal-pre.is-expanded {
+      height: 360px;
+    }
   </style>
 </head>
 <body class="h-screen w-screen overflow-hidden flex flex-col relative select-none antialiased">
@@ -371,7 +390,7 @@
     aria-modal="true"
     aria-labelledby="modal-title"
   >
-    <div id="modal-card" class="glass-modal relative w-full max-w-lg max-h-[84vh] overflow-y-auto sky-scroll rounded-2xl p-4 sm:p-5 space-y-3.5 select-text">
+    <div id="modal-card" class="glass-modal relative w-full max-w-lg sm:max-w-xl max-h-[85vh] overflow-y-auto sky-scroll rounded-2xl p-4 sm:p-5 space-y-3.5 select-text">
       <div class="flex items-start justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2 min-w-0">
           <span id="modal-id" class="px-2.5 py-0.5 rounded-lg font-mono text-xs font-semibold badge-chip text-slate-100"></span>
@@ -403,6 +422,44 @@
       </div>
 
       <div id="modal-relations" class="hidden flex-wrap items-center gap-x-4 gap-y-2 pt-2.5 border-t border-indigo-300/15 text-xs"></div>
+
+      <!-- On-Demand Terminal Output Viewer (0 idle overhead when modal closed) -->
+      <div id="modal-terminal-section" class="hidden pt-2.5 border-t border-indigo-300/15 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span class="text-xs font-medium text-slate-300 font-mono">&gt;_ 终端输出</span>
+            <span id="modal-log-live-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-slate-500/40 bg-slate-900/80 text-slate-300">
+              <span id="modal-log-live-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span id="modal-log-live-label">STATIC</span>
+            </span>
+            <span id="modal-log-meta" class="text-[10px] font-mono tabular-nums text-slate-400"></span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button
+              id="btn-log-refresh"
+              type="button"
+              title="刷新终端日志"
+              class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
+            >↻ 刷新</button>
+            <button
+              id="btn-log-copy"
+              type="button"
+              title="复制当前日志"
+              class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
+            >复制</button>
+            <button
+              id="btn-log-expand"
+              type="button"
+              title="展开/收起终端高度"
+              class="px-2 py-0.5 rounded-md text-[11px] badge-chip text-slate-300 hover:text-white hover:border-sky-400/50 transition-colors cursor-pointer"
+            >展开</button>
+          </div>
+        </div>
+        <div id="modal-log-files" class="hidden flex-wrap items-center gap-1"></div>
+        <div class="terminal-shell rounded-xl overflow-hidden">
+          <pre id="modal-log-pre" class="terminal-pre sky-scroll overflow-y-auto p-2.5 m-0 text-slate-200 select-text"></pre>
+        </div>
+      </div>
 
       <!-- Archive / Unarchive Action Bar -->
       <div id="modal-actions" class="hidden pt-3 border-t border-indigo-300/15 flex flex-wrap items-center justify-between gap-2"></div>
@@ -469,7 +526,7 @@
   </div>
 
   <script>
-    let BOARD_DATA = /*__BOARD_DATA_START__*/{"title": "Cosmic Agent Team — Live Demo", "updatedAt": "2026-12-15 09:14:02", "updated_at": "2026-12-15 09:14:02", "hash": "cbeb4648a7652747", "counts": {"total": 20, "blocked": 1, "running": 3, "active": 3, "queued": 2, "waiting": 2, "ready_archive": 2, "archived": 12, "done_total": 14, "done": 14}, "archiveStoreExists": false, "archivedIds": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11", "W12"], "repos": {}, "ota": {"title": "Starlight App (Demo) 1.4.0 (42)", "appName": "Starlight App (Demo)", "version": "1.4.0", "build": "42", "commit": "a7c9e21", "sizeMb": "38.6 MB", "sha256Prefix": "", "pageUrl": "https://github.com/Watermelon4000/cosmic-agent-team", "manifestUrl": "", "expiresAt": "2099-12-31T23:59:59Z", "publishedAt": "2026-12-15T08:00:00Z", "notes": "Interactive Cosmic Board Demo — Scan QR or open the link to explore Watermelon4000/cosmic-agent-team", "verified": true, "qrDataUri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAAGGAQMAAABFTrSmAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlP//8i138cAAAAJcEhZcwAACxIAAAsSAdLdfvwAAAIKSURBVHic7ZlBjsMwCEUt+QA5Uq6eI/UAlpgaPpikmpG6G6PPwnIDzyuKP7jJt9ZIkCBBgsQGxGiw470758e5Q8Cri1weQKIOYc7rEPfargt2h/oHiUrEjFPHO0tG7Ga+mGO0yBwStYiBRavFqcuLRHXiHdI9VVoXLCQKEmpwaD3oslLlr/uDxK4ELCrDc/EAElWIZWChAF5+ys1IVCBGuhKaFQW9EiZxCqSf1QgSZQjLDSv/q4XXO8AEgWt+EnUIVAGRpABM8wcxFxJVCK/82snJ8mpjZ6z/JFGL8HYu2JkguBzSeSRqEEgBd/i0tuXuDi0eiSKEPcg0n9Gm4bylig/sSVQhxseVoAli5kO7h2YgsTehwd3fXJcMiG8Y5XQShQgrBTMPUB5cAfzS3ZEoQFhb7xlhZmMbm+f0Z3dHYm8Cf3sIvpjcGRYtQO7uSOxOSJJ5qSiEvr/3+yQqEOl6F7FBnhcFP6/dFQCJ3QnJ7RxyY7jjCP1HohixHN7JoR6IuNwnUYgYuY8PGYBdEoFCogyxDJPZFexab9h5JKoQngdrSqeV/1oDnMOf4kmUISxHNEFgPZJmeMhd6ZPYnbhac2+UgiDMPro7EiUISaaporEmDRrUP4lqBJ7Y2+2RBgROIlGDUAMhgpBpp0SzJyQqEbADQ7s1t80NvuTKQGJv4jsjQYIECRL/nfgBM+oJFDipD8MAAAAASUVORK5CYII="}, "tasks": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "存储并发", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "限流防护", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "nodes": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "存储并发", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "限流防护", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "edges": [{"from": "W15", "to": "W19", "kind": "queue"}, {"from": "W16", "to": "W20", "kind": "queue"}, {"from": "W19", "to": "W20", "kind": "queue"}]}/*__BOARD_DATA_END__*/;
+    let BOARD_DATA = /*__BOARD_DATA_START__*/{"title": "Cosmic Agent Team — Live Demo", "updatedAt": "2026-12-15 09:20:17", "updated_at": "2026-12-15 09:20:17", "hash": "cbeb4648a7652747", "counts": {"total": 20, "blocked": 1, "running": 3, "active": 3, "queued": 2, "waiting": 2, "ready_archive": 2, "archived": 12, "done_total": 14, "done": 14}, "archiveStoreExists": false, "archivedIds": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11", "W12"], "repos": {}, "ota": {"title": "Starlight App (Demo) 1.4.0 (42)", "appName": "Starlight App (Demo)", "version": "1.4.0", "build": "42", "commit": "a7c9e21", "sizeMb": "38.6 MB", "sha256Prefix": "", "pageUrl": "https://github.com/Watermelon4000/cosmic-agent-team", "manifestUrl": "", "expiresAt": "2099-12-31T23:59:59Z", "publishedAt": "2026-12-15T08:00:00Z", "notes": "Interactive Cosmic Board Demo — Scan QR or open the link to explore Watermelon4000/cosmic-agent-team", "verified": true, "qrDataUri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYYAAAGGAQMAAABFTrSmAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlP//8i138cAAAAJcEhZcwAACxIAAAsSAdLdfvwAAAIKSURBVHic7ZlBjsMwCEUt+QA5Uq6eI/UAlpgaPpikmpG6G6PPwnIDzyuKP7jJt9ZIkCBBgsQGxGiw470758e5Q8Cri1weQKIOYc7rEPfargt2h/oHiUrEjFPHO0tG7Ga+mGO0yBwStYiBRavFqcuLRHXiHdI9VVoXLCQKEmpwaD3oslLlr/uDxK4ELCrDc/EAElWIZWChAF5+ys1IVCBGuhKaFQW9EiZxCqSf1QgSZQjLDSv/q4XXO8AEgWt+EnUIVAGRpABM8wcxFxJVCK/82snJ8mpjZ6z/JFGL8HYu2JkguBzSeSRqEEgBd/i0tuXuDi0eiSKEPcg0n9Gm4bylig/sSVQhxseVoAli5kO7h2YgsTehwd3fXJcMiG8Y5XQShQgrBTMPUB5cAfzS3ZEoQFhb7xlhZmMbm+f0Z3dHYm8Cf3sIvpjcGRYtQO7uSOxOSJJ5qSiEvr/3+yQqEOl6F7FBnhcFP6/dFQCJ3QnJ7RxyY7jjCP1HohixHN7JoR6IuNwnUYgYuY8PGYBdEoFCogyxDJPZFexab9h5JKoQngdrSqeV/1oDnMOf4kmUISxHNEFgPZJmeMhd6ZPYnbhac2+UgiDMPro7EiUISaaporEmDRrUP4lqBJ7Y2+2RBgROIlGDUAMhgpBpp0SzJyQqEbADQ7s1t80NvuTKQGJv4jsjQYIECRL/nfgBM+oJFDipD8MAAAAASUVORK5CYII="}, "tasks": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "存储并发", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "限流防护", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "nodes": [{"id": "W18", "task": "Fix OAuth token refresh race condition", "shortLabel": "鉴权修复", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "FAILED (08:19)", "group": "blocked", "state": "blocked", "archived": false, "readyArchive": false, "badge": "FAILED", "time": "08:19", "notes": "Token test failed on stale clock skew edge case (needs retry)", "project": "starlight-api", "dependsOn": []}, {"id": "W15", "task": "Implement WebSocket reconnect backoff", "shortLabel": "断线重连", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "RUNNING (08:21)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "RUNNING", "time": "08:21", "notes": "Streaming jitter tests in isolated worktree wt/ws-backoff", "project": "starlight-ios", "dependsOn": []}, {"id": "W16", "task": "Build WebGL volumetric starfield shader", "shortLabel": "WebGL 星域", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "VERIFYING (08:22)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "VERIFYING", "time": "08:22", "notes": "Running headless shader uniform & FPS verification", "project": "starlight-web", "dependsOn": []}, {"id": "W17", "task": "Audit SQLite WAL checkpoint concurrency", "shortLabel": "存储并发", "model": "deepseek-reasoner", "target": "starlight-core", "statusRaw": "REVIEWING (08:23)", "group": "active", "state": "running", "archived": false, "readyArchive": false, "badge": "REVIEWING", "time": "08:23", "notes": "Read-only diff review on lock-order invariants", "project": "starlight-core", "dependsOn": []}, {"id": "W19", "task": "Package iOS TestFlight-free OTA manifest", "shortLabel": "远程装机", "model": "gpt-5.4", "target": "starlight-ios", "statusRaw": "QUEUED (08:23)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:23", "notes": "after W15 · Waits for reconnect backoff merge before archive", "project": "starlight-ios", "dependsOn": ["W15"]}, {"id": "W20", "task": "Publish release notes & changelog PR", "shortLabel": "发布说明", "model": "claude-sonnet-4-6", "target": "starlight-web", "statusRaw": "QUEUED (08:24)", "group": "waiting", "state": "queued", "archived": false, "readyArchive": false, "badge": "QUEUED", "time": "08:24", "notes": "after W16 + W19 · Final release announcement after build & web checks", "project": "starlight-web", "dependsOn": ["W16", "W19"]}, {"id": "W01", "task": "Bootstrap monorepo CI & lint gates", "shortLabel": "工程基建", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:05)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:05", "notes": "Merged wt/ci-bootstrap to main (zero lint errors)", "project": "starlight-infra", "dependsOn": []}, {"id": "W02", "task": "Configure Swift Package Manager cache", "shortLabel": "编译验证", "model": "claude-sonnet-4-6", "target": "starlight-ios", "statusRaw": "DONE (07:12)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:12", "notes": "Shared dd-sim & SPM cache verified cleanly", "project": "starlight-ios", "dependsOn": []}, {"id": "W03", "task": "Design Neon Noir glassmorphism tokens", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:18)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:18", "notes": "Tailwind theme tokens merged cleanly", "project": "starlight-web", "dependsOn": []}, {"id": "W04", "task": "Add SQLite FTS5 full-text search index", "shortLabel": "搜索体验", "model": "gpt-5.4", "target": "starlight-core", "statusRaw": "DONE (07:24)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:24", "notes": "Migration & query benchmark passed (1.8 ms p99)", "project": "starlight-core", "dependsOn": []}, {"id": "W05", "task": "Implement offline asset prefetcher", "shortLabel": "缓存加速", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (07:31)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:31", "notes": "Verified background URLSession resume", "project": "starlight-ios", "dependsOn": []}, {"id": "W06", "task": "Build rate-limiter middleware (token bucket)", "shortLabel": "限流防护", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (07:38)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:38", "notes": "Unit & burst tests green", "project": "starlight-api", "dependsOn": []}, {"id": "W07", "task": "Add OpenTelemetry span exporter", "shortLabel": "链路追踪", "model": "claude-sonnet-4-6", "target": "starlight-api", "statusRaw": "DONE (07:44)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:44", "notes": "Zero-allocation trace context propagation", "project": "starlight-api", "dependsOn": []}, {"id": "W08", "task": "Optimize SVG edge cutout masking", "shortLabel": "Optimize SVG", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (07:50)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:50", "notes": "Smooth curved dependencies at 60 FPS", "project": "starlight-web", "dependsOn": []}, {"id": "W09", "task": "Add kqueue zero-CPU detached watcher", "shortLabel": "进程守护", "model": "gpt-5.4", "target": "starlight-infra", "statusRaw": "DONE (07:56)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "07:56", "notes": "Verified KQ_FILTER_PROC exit wakeup", "project": "starlight-infra", "dependsOn": []}, {"id": "W10", "task": "Harden process-group timeout reaper", "shortLabel": "进程守护", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:02)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:02", "notes": "killpg cleans orphaned subprocess trees", "project": "starlight-infra", "dependsOn": []}, {"id": "W11", "task": "Add dark-mode accessibility contrast tests", "shortLabel": "视觉体验", "model": "gemini-2.5-pro", "target": "starlight-web", "statusRaw": "DONE (08:07)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:07", "notes": "WCAG AA contrast verified across modals", "project": "starlight-web", "dependsOn": []}, {"id": "W12", "task": "Implement push notification payload parser", "shortLabel": "消息推送", "model": "deepseek-reasoner", "target": "starlight-ios", "statusRaw": "DONE (08:11)", "group": "done", "state": "archived", "archived": true, "readyArchive": false, "badge": "ARCHIVED", "time": "08:11", "notes": "Decoded rich media attachments", "project": "starlight-ios", "dependsOn": []}, {"id": "W13", "task": "Add ETag caching to static asset CDN", "shortLabel": "缓存加速", "model": "gpt-5.4", "target": "starlight-api", "statusRaw": "DONE (08:14)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:14", "notes": "304 Not Modified hit rate 94%", "project": "starlight-api", "dependsOn": []}, {"id": "W14", "task": "Write zero-dependency SSE live hub", "shortLabel": "实时服务", "model": "claude-sonnet-4-6", "target": "starlight-infra", "statusRaw": "DONE (08:17)", "group": "done", "state": "ready_archive", "archived": false, "readyArchive": true, "badge": "DONE", "time": "08:17", "notes": "Sub-second incremental board state updates", "project": "starlight-infra", "dependsOn": []}], "edges": [{"from": "W15", "to": "W19", "kind": "queue"}, {"from": "W16", "to": "W20", "kind": "queue"}, {"from": "W19", "to": "W20", "kind": "queue"}]}/*__BOARD_DATA_END__*/;
     window.__COSMOS_LIVE_MODE__ = /*__COSMOS_LIVE_MODE_START__*/false/*__COSMOS_LIVE_MODE_END__*/;
 
     // =========================================================================
@@ -3283,7 +3340,264 @@
       return { prereqs: Array.from(prereqs), unlocks: Array.from(unlocks) };
     }
 
-    function populateNodeModal(id) {
+    const terminalLogState = {
+      nodeId: null,
+      activeFile: null,
+      expanded: false,
+      timerId: null,
+      abortCtrl: null,
+      seq: 0,
+    };
+
+    function isNodeLogActive(n) {
+      if (!n || n.virtual) return false;
+      const badge = String(n.badge || '').toLowerCase();
+      const st = String(n.taskState || '').toLowerCase();
+      if (st === 'ready_archive' || st === 'archived' || st === 'blocked') return false;
+      if (badge === 'done' || badge === 'archived' || badge === 'failed' || badge === 'blocked' || badge === 'error') return false;
+      return (
+        st === 'running' ||
+        st === 'queued' ||
+        badge === 'finalizing' ||
+        badge === 'timeout_resume' ||
+        badge === 'running' ||
+        badge === 'verifying' ||
+        badge === 'reviewing' ||
+        badge === 'merging' ||
+        badge === 'fixing' ||
+        badge === 'queued'
+      );
+    }
+
+    function stopLogPolling() {
+      if (terminalLogState.timerId !== null) {
+        clearInterval(terminalLogState.timerId);
+        terminalLogState.timerId = null;
+      }
+      if (terminalLogState.abortCtrl) {
+        try { terminalLogState.abortCtrl.abort(); } catch (_) {}
+        terminalLogState.abortCtrl = null;
+      }
+    }
+
+    function updateLogLiveBadge(isLivePolling) {
+      const badgeEl = document.getElementById('modal-log-live-badge');
+      const dotEl = document.getElementById('modal-log-live-dot');
+      const lblEl = document.getElementById('modal-log-live-label');
+      if (!badgeEl || !dotEl || !lblEl) return;
+      if (isLivePolling) {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-emerald-400/50 bg-emerald-950/60 text-emerald-200';
+        dotEl.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 dot-pulse';
+        lblEl.textContent = 'LIVE';
+      } else {
+        badgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border border-slate-500/40 bg-slate-900/80 text-slate-300';
+        dotEl.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
+        lblEl.textContent = 'STATIC';
+      }
+    }
+
+    function applyTerminalText(pre, text, forceScrollBottom) {
+      if (!pre) return;
+      const wasNearBottom = forceScrollBottom || (pre.scrollHeight - pre.scrollTop - pre.clientHeight <= 28);
+      if (pre.textContent !== text) {
+        pre.textContent = text;
+      }
+      if (wasNearBottom) {
+        pre.scrollTop = pre.scrollHeight;
+      }
+    }
+
+    function formatLogBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes < 0) return '';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function renderLogFilePills(files, activeFile, nodeId) {
+      const wrap = document.getElementById('modal-log-files');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      const recent = Array.isArray(files) ? files.slice(0, 4) : [];
+      if (!recent.length) {
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
+        return;
+      }
+      for (const f of recent) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = f.name === activeFile;
+        btn.className = `px-2 py-0.5 rounded-md font-mono text-[10.5px] border transition-colors cursor-pointer truncate max-w-[200px] ${
+          isActive
+            ? 'border-sky-400/65 bg-sky-500/15 text-sky-200 font-semibold'
+            : 'border-slate-600/40 bg-slate-900/70 text-slate-400 hover:text-slate-200 hover:border-slate-400/50'
+        }`;
+        btn.textContent = f.name;
+        btn.title = `${f.name} (${formatLogBytes(f.size_bytes)}, ${f.mtime || ''})`;
+        btn.addEventListener('click', () => {
+          terminalLogState.activeFile = f.name;
+          fetchNodeLogs(nodeId, f.name, { forceScrollBottom: true });
+        });
+        wrap.appendChild(btn);
+      }
+      wrap.classList.remove('hidden');
+      wrap.classList.add('flex');
+    }
+
+    function renderStaticTerminalSnippet(n) {
+      const pre = document.getElementById('modal-log-pre');
+      const wrap = document.getElementById('modal-log-files');
+      const meta = document.getElementById('modal-log-meta');
+      if (wrap) {
+        wrap.innerHTML = '';
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
+      }
+      if (meta) meta.textContent = '演示模式';
+      const badgeTxt = n.badge || (n.taskState || 'DONE').toUpperCase();
+      const noteTxt = String(n.notes || 'Ready for local live log streaming').replace(/\s+/g, ' ').slice(0, 120);
+      const snippet = [
+        `[demo] worker=${n.id} state=${badgeTxt} model=${shortModel(n.model)}`,
+        `[tail] ${noteTxt}`,
+        `[hint] 运行本地 serve_board.py 后，打开任意行星即可实时查看尾部终端日志（零常驻内存）`,
+      ].join('\n');
+      applyTerminalText(pre, snippet, true);
+    }
+
+    async function fetchNodeLogs(nodeId, fileOverride, opts = {}) {
+      if (!window.__COSMOS_LIVE_MODE__ || !nodeId) return;
+      const modal = document.getElementById('node-modal');
+      if (!modal || modal.classList.contains('hidden') || state.selectedId !== nodeId) return;
+
+      const seq = ++terminalLogState.seq;
+      if (terminalLogState.abortCtrl) {
+        try { terminalLogState.abortCtrl.abort(); } catch (_) {}
+      }
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      terminalLogState.abortCtrl = ctrl;
+
+      const chosenFile = fileOverride !== undefined ? fileOverride : terminalLogState.activeFile;
+      let url = `/api/logs?id=${encodeURIComponent(nodeId)}&tail=120`;
+      if (chosenFile) url += `&file=${encodeURIComponent(chosenFile)}`;
+
+      try {
+        const res = await fetch(url, {
+          cache: 'no-store',
+          signal: ctrl ? ctrl.signal : undefined,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (seq !== terminalLogState.seq || state.selectedId !== nodeId || modal.classList.contains('hidden')) return;
+
+        terminalLogState.activeFile = data.active_file || null;
+        const files = Array.isArray(data.files) ? data.files : [];
+        renderLogFilePills(files, data.active_file, nodeId);
+
+        const metaEl = document.getElementById('modal-log-meta');
+        const activeMeta = files.find(f => f.name === data.active_file);
+        if (metaEl) {
+          if (activeMeta) {
+            const sizeStr = formatLogBytes(activeMeta.size_bytes);
+            const truncStr = data.truncated ? ' · 尾部120行' : '';
+            metaEl.textContent = `${sizeStr} · ${data.updated_at || activeMeta.mtime || ''}${truncStr}`;
+          } else {
+            metaEl.textContent = data.updated_at ? `更新 ${data.updated_at}` : '';
+          }
+        }
+
+        const pre = document.getElementById('modal-log-pre');
+        const lines = Array.isArray(data.lines) ? data.lines : [];
+        if (!files.length) {
+          applyTerminalText(pre, '暂无日志文件（等待 worker 输出...）', true);
+        } else if (!lines.length) {
+          applyTerminalText(pre, `(${data.active_file} 当前为空)`, true);
+        } else {
+          applyTerminalText(pre, lines.join('\n'), !!opts.forceScrollBottom);
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (seq !== terminalLogState.seq || state.selectedId !== nodeId || modal.classList.contains('hidden')) return;
+        const pre = document.getElementById('modal-log-pre');
+        if (pre && !pre.textContent) {
+          applyTerminalText(pre, `日志拉取失败：${err && err.message ? err.message : 'network error'}`, true);
+        }
+      } finally {
+        if (terminalLogState.abortCtrl === ctrl) {
+          terminalLogState.abortCtrl = null;
+        }
+      }
+    }
+
+    function startLogPollingTimer(nodeId) {
+      if (terminalLogState.timerId !== null) clearInterval(terminalLogState.timerId);
+      terminalLogState.timerId = setInterval(() => {
+        const modal = document.getElementById('node-modal');
+        if (!window.__COSMOS_LIVE_MODE__ || document.hidden || !modal || modal.classList.contains('hidden') || state.selectedId !== nodeId) {
+          stopLogPolling();
+          return;
+        }
+        fetchNodeLogs(nodeId, terminalLogState.activeFile, { forceScrollBottom: false });
+      }, 2500);
+    }
+
+    function syncModalLogLifecycle(n, isInitialOpen) {
+      const sec = document.getElementById('modal-terminal-section');
+      const pre = document.getElementById('modal-log-pre');
+      const expBtn = document.getElementById('btn-log-expand');
+      if (!sec || !pre) return;
+
+      if (!n || n.virtual) {
+        sec.classList.add('hidden');
+        stopLogPolling();
+        terminalLogState.nodeId = null;
+        terminalLogState.activeFile = null;
+        return;
+      }
+
+      sec.classList.remove('hidden');
+      pre.classList.toggle('is-expanded', terminalLogState.expanded);
+      if (expBtn) expBtn.textContent = terminalLogState.expanded ? '收起' : '展开';
+
+      if (!window.__COSMOS_LIVE_MODE__) {
+        stopLogPolling();
+        terminalLogState.nodeId = n.id;
+        updateLogLiveBadge(false);
+        renderStaticTerminalSnippet(n);
+        return;
+      }
+
+      const active = isNodeLogActive(n);
+      const shouldPoll = active && !document.hidden;
+      updateLogLiveBadge(shouldPoll);
+
+      if (isInitialOpen || terminalLogState.nodeId !== n.id) {
+        stopLogPolling();
+        terminalLogState.nodeId = n.id;
+        terminalLogState.activeFile = null;
+        pre.textContent = '加载日志中...';
+        const metaEl = document.getElementById('modal-log-meta');
+        if (metaEl) metaEl.textContent = '';
+        const filesEl = document.getElementById('modal-log-files');
+        if (filesEl) {
+          filesEl.innerHTML = '';
+          filesEl.classList.add('hidden');
+          filesEl.classList.remove('flex');
+        }
+        fetchNodeLogs(n.id, null, { forceScrollBottom: true });
+        if (shouldPoll) startLogPollingTimer(n.id);
+      } else {
+        if (shouldPoll && terminalLogState.timerId === null) {
+          fetchNodeLogs(n.id, terminalLogState.activeFile, { forceScrollBottom: false });
+          startLogPollingTimer(n.id);
+        } else if (!shouldPoll && terminalLogState.timerId !== null) {
+          stopLogPolling();
+          fetchNodeLogs(n.id, terminalLogState.activeFile, { forceScrollBottom: false });
+        }
+      }
+    }
+
+    function populateNodeModal(id, opts = {}) {
       const { dir } = buildFullNodeDirectory();
       const n = dir.get(id);
       if (!n) return false;
@@ -3382,19 +3696,26 @@
         actEl.classList.add('hidden');
         actEl.classList.remove('flex');
       }
+
+      syncModalLogLifecycle(n, !!opts.initialOpen);
       return true;
     }
 
     function openNodeModal(id) {
-      if (!populateNodeModal(id)) return;
+      const { dir } = buildFullNodeDirectory();
+      if (!dir.has(id)) return;
       state.selectedId = id;
       const modal = document.getElementById('node-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      populateNodeModal(id, { initialOpen: true });
       applyTreeFocus();
     }
 
     function closeNodeModal() {
+      stopLogPolling();
+      terminalLogState.nodeId = null;
+      terminalLogState.activeFile = null;
       const modal = document.getElementById('node-modal');
       if (modal.classList.contains('hidden')) return;
       modal.classList.add('hidden');
@@ -3984,6 +4305,28 @@
 
     document.getElementById('modal-close').addEventListener('click', closeNodeModal);
     document.getElementById('node-modal').addEventListener('click', (ev) => { if (ev.target.id === 'node-modal') closeNodeModal(); });
+    document.getElementById('btn-log-refresh').addEventListener('click', () => {
+      if (!state.selectedId) return;
+      if (window.__COSMOS_LIVE_MODE__) {
+        fetchNodeLogs(state.selectedId, terminalLogState.activeFile, { forceScrollBottom: true });
+      }
+    });
+    document.getElementById('btn-log-copy').addEventListener('click', async () => {
+      const pre = document.getElementById('modal-log-pre');
+      const btn = document.getElementById('btn-log-copy');
+      const txt = pre ? pre.textContent : '';
+      if (!txt) return;
+      try { await navigator.clipboard.writeText(txt); btn.textContent = '✓ 已复制'; }
+      catch (_) { btn.textContent = '复制失败'; }
+      setTimeout(() => { btn.textContent = '复制'; }, 1400);
+    });
+    document.getElementById('btn-log-expand').addEventListener('click', () => {
+      terminalLogState.expanded = !terminalLogState.expanded;
+      const pre = document.getElementById('modal-log-pre');
+      const btn = document.getElementById('btn-log-expand');
+      if (pre) pre.classList.toggle('is-expanded', terminalLogState.expanded);
+      if (btn) btn.textContent = terminalLogState.expanded ? '收起' : '展开';
+    });
     document.getElementById('ota-modal-close').addEventListener('click', closeOtaModal);
     document.getElementById('ota-modal').addEventListener('click', (ev) => { if (ev.target.id === 'ota-modal') closeOtaModal(); });
     document.getElementById('ota-copy-url').addEventListener('click', async () => {
@@ -3999,7 +4342,22 @@
     // Thermal focus/visibility lifecycle: auto-freeze at 0fps when hidden or unfocused > 8s, instant wake on activity
     window.addEventListener('resize', () => { resizeSkyCanvas(); wakeLoop(450); });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) wakeLoop(450);
+      if (document.hidden) {
+        stopLogPolling();
+        if (!document.getElementById('node-modal').classList.contains('hidden')) {
+          updateLogLiveBadge(false);
+        }
+        return;
+      }
+      wakeLoop(450);
+      const modal = document.getElementById('node-modal');
+      if (window.__COSMOS_LIVE_MODE__ && modal && !modal.classList.contains('hidden') && state.selectedId) {
+        const { dir } = buildFullNodeDirectory();
+        const n = dir.get(state.selectedId);
+        if (n && !n.virtual) {
+          syncModalLogLifecycle(n, false);
+        }
+      }
     });
     window.addEventListener('focus', () => {
       skyState.windowFocused = true;

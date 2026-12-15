@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import http.server
 import json
+import os
 import pathlib
 import queue
+import re
 import signal
 import sys
 import threading
@@ -19,6 +22,221 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import render_board  # noqa: E402
+
+TASK_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+LOG_TAIL_BYTES = 16384
+DEFAULT_TAIL_LINES = 120
+MAX_TAIL_LINES = 300
+MAX_JSON_PARSE_BYTES = 65536
+
+
+def _strip_ansi(text: str) -> str:
+    return ANSI_ESCAPE_RE.sub("", text).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _tail_text_lines(raw_bytes: bytes, read_start: int, tail: int) -> tuple[list[str], bool]:
+    truncated = read_start > 0
+    if read_start > 0:
+        nl_idx = raw_bytes.find(b"\n")
+        if nl_idx != -1 and nl_idx < len(raw_bytes) - 1:
+            raw_bytes = raw_bytes[nl_idx + 1 :]
+    text = _strip_ansi(raw_bytes.decode("utf-8", errors="replace"))
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if len(lines) > tail:
+        truncated = True
+        lines = lines[-tail:]
+    return lines, truncated
+
+
+def _read_log_tail(path: pathlib.Path, tail: int) -> tuple[list[str], bool]:
+    is_json = path.suffix.lower() == ".json"
+    with path.open("rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        file_size = fh.tell()
+        if is_json and file_size <= MAX_JSON_PARSE_BYTES:
+            fh.seek(0)
+            raw_all = fh.read(MAX_JSON_PARSE_BYTES)
+            try:
+                parsed = json.loads(raw_all.decode("utf-8", errors="replace"))
+                if isinstance(parsed, dict):
+                    summary_parts: list[str] = []
+                    meta_bits: list[str] = []
+                    for key in ("status", "exit_code", "duration_seconds", "num_turns"):
+                        if key in parsed and parsed[key] is not None:
+                            val = parsed[key]
+                            if key == "duration_seconds" and isinstance(val, (int, float)):
+                                meta_bits.append(f"{key}={val:.1f}s")
+                            else:
+                                meta_bits.append(f"{key}={val}")
+                    if meta_bits:
+                        summary_parts.append(f"[json] {' | '.join(meta_bits)}")
+                    if parsed.get("error"):
+                        summary_parts.append(f"[error] {_strip_ansi(str(parsed['error']))}")
+                    body_val = None
+                    for key in ("response", "message", "result", "summary", "output"):
+                        if parsed.get(key):
+                            body_val = parsed[key]
+                            break
+                    if body_val is not None:
+                        if isinstance(body_val, str):
+                            summary_parts.append(_strip_ansi(body_val))
+                        else:
+                            summary_parts.append(json.dumps(body_val, ensure_ascii=False, indent=2))
+                    if not summary_parts:
+                        summary_parts.append(json.dumps(parsed, ensure_ascii=False, indent=2))
+                    combined = "\n".join(summary_parts)
+                    encoded = combined.encode("utf-8", errors="replace")
+                    truncated = False
+                    if len(encoded) > LOG_TAIL_BYTES:
+                        truncated = True
+                        encoded = encoded[-LOG_TAIL_BYTES:]
+                        nl_idx = encoded.find(b"\n")
+                        if nl_idx != -1 and nl_idx < len(encoded) - 1:
+                            encoded = encoded[nl_idx + 1 :]
+                        combined = encoded.decode("utf-8", errors="replace")
+                    lines = combined.split("\n")
+                    if lines and lines[-1] == "":
+                        lines.pop()
+                    if len(lines) > tail:
+                        truncated = True
+                        lines = lines[-tail:]
+                    return lines, truncated
+            except Exception:
+                pass
+        read_start = max(0, file_size - LOG_TAIL_BYTES)
+        fh.seek(read_start)
+        raw_bytes = fh.read(LOG_TAIL_BYTES)
+    return _tail_text_lines(raw_bytes, read_start, tail)
+
+
+def _discover_task_logs(board_dir: pathlib.Path, task_id: str) -> list[tuple[str, pathlib.Path, os.stat_result]]:
+    root = board_dir.resolve()
+    id_lower = task_id.lower()
+    candidates: dict[str, tuple[pathlib.Path, os.stat_result]] = {}
+
+    def _consider(p: pathlib.Path) -> None:
+        try:
+            resolved = p.resolve()
+            if not resolved.is_relative_to(root) or not resolved.is_file():
+                return
+            st = resolved.stat()
+        except OSError:
+            return
+        prev = candidates.get(p.name)
+        if prev is None or st.st_mtime_ns > prev[1].st_mtime_ns:
+            candidates[p.name] = (resolved, st)
+
+    # 1. <board_dir>/pipeline_<id_lower>.log
+    if root.is_dir():
+        target_pipeline = f"pipeline_{id_lower}.log"
+        try:
+            for entry in root.iterdir():
+                if entry.name.lower() == target_pipeline:
+                    _consider(entry)
+        except OSError:
+            pass
+
+    # 2. <board_dir>/loop_logs/<ID>_*.log and <ID>_*.json
+    loop_logs_dir = root / "loop_logs"
+    if loop_logs_dir.is_dir():
+        prefix = f"{id_lower}_"
+        try:
+            for entry in loop_logs_dir.iterdir():
+                nl = entry.name.lower()
+                if nl.startswith(prefix) and (nl.endswith(".log") or nl.endswith(".json")):
+                    _consider(entry)
+        except OSError:
+            pass
+
+    # 3. <board_dir>/logs/<ID>*.log (token-boundary safe)
+    logs_dir = root / "logs"
+    if logs_dir.is_dir():
+        try:
+            for entry in logs_dir.iterdir():
+                nl = entry.name.lower()
+                if not nl.endswith(".log"):
+                    continue
+                stem = nl[:-4]
+                if (
+                    stem == id_lower
+                    or stem.startswith(f"{id_lower}_")
+                    or stem.startswith(f"{id_lower}-")
+                    or stem.startswith(f"{id_lower}.")
+                ):
+                    _consider(entry)
+        except OSError:
+            pass
+
+    items = [(name, path_st[0], path_st[1]) for name, path_st in candidates.items()]
+    items.sort(key=lambda item: (item[2].st_mtime_ns, item[0]), reverse=True)
+    return items
+
+
+def query_task_logs(board_dir: pathlib.Path, task_id: str, file_name: str = "", tail: int = DEFAULT_TAIL_LINES) -> tuple[int, dict]:
+    if not task_id or not TASK_ID_RE.match(task_id) or ".." in task_id or task_id in (".", ".."):
+        return 400, {"ok": False, "error": "invalid_id"}
+
+    if file_name and ("/" in file_name or "\\" in file_name or ".." in file_name):
+        return 400, {"ok": False, "error": "invalid_file"}
+
+    tail = max(1, min(MAX_TAIL_LINES, tail))
+    discovered = _discover_task_logs(board_dir, task_id)
+    by_name = {name: (path, st) for name, path, st in discovered}
+
+    files_meta = [
+        {
+            "name": name,
+            "size_bytes": st.st_size,
+            "mtime": datetime.datetime.fromtimestamp(st.st_mtime).strftime("%H:%M:%S"),
+        }
+        for name, _, st in discovered[:24]
+    ]
+
+    if file_name:
+        if file_name not in by_name:
+            return 400, {"ok": False, "error": "invalid_file"}
+        active_name = file_name
+    elif discovered:
+        nonempty_logs = [n for n, _, s in discovered if n.lower().endswith(".log") and s.st_size > 0]
+        nonempty_jsons = [n for n, _, s in discovered if n.lower().endswith(".json") and s.st_size > 0]
+        any_logs = [n for n, _, _ in discovered if n.lower().endswith(".log")]
+        if nonempty_logs:
+            active_name = nonempty_logs[0]
+        elif nonempty_jsons:
+            active_name = nonempty_jsons[0]
+        elif any_logs:
+            active_name = any_logs[0]
+        else:
+            active_name = discovered[0][0]
+    else:
+        return 200, {
+            "ok": True,
+            "id": task_id,
+            "files": [],
+            "active_file": None,
+            "truncated": False,
+            "lines": [],
+            "updated_at": datetime.datetime.now().strftime("%H:%M:%S"),
+        }
+
+    target_path, _ = by_name[active_name]
+    try:
+        lines, truncated = _read_log_tail(target_path, tail)
+    except OSError as exc:
+        return 500, {"ok": False, "error": str(exc)}
+
+    return 200, {
+        "ok": True,
+        "id": task_id,
+        "files": files_meta,
+        "active_file": active_name,
+        "truncated": truncated,
+        "lines": lines,
+        "updated_at": datetime.datetime.now().strftime("%H:%M:%S"),
+    }
 
 
 class BoardHub:
@@ -268,6 +486,19 @@ class CosmicBoardHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/state":
             _, payload_json = hub.snapshot()
             self._send_bytes(200, "application/json; charset=utf-8", payload_json.encode("utf-8"))
+            return
+
+        if path == "/api/logs":
+            qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+            task_id = (qs.get("id") or [""])[0].strip()
+            file_name = (qs.get("file") or [""])[0].strip()
+            tail_raw = (qs.get("tail") or [str(DEFAULT_TAIL_LINES)])[0].strip()
+            try:
+                tail_n = int(tail_raw)
+            except ValueError:
+                tail_n = DEFAULT_TAIL_LINES
+            status, payload = query_task_logs(hub.board_path.parent, task_id, file_name=file_name, tail=tail_n)
+            self._send_json(status, payload)
             return
 
         if path == "/health":

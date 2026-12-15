@@ -52,7 +52,7 @@ Maximize parallel coding (`<= 5` concurrent) and never queue for fake dependenci
 ### Low-RAM / Constrained-SSD Parallel Strategy ("Edit in Parallel, Build on One Fixed Path")
 
 - **Never duplicate heavy build caches per worktree**: Alternating multiple worktree paths against one shared Xcode `DerivedData` busts Swift's incremental cache on every path switch (causing full cold rebuilds + swap thrashing).
-- **Parallel workers edit code only**: Keep parallel workers fast (~0 build RAM/disk churn) by running only lightweight static/lint/JSON checks inside `--verify-cmd`.
+- **Parallel workers edit code only**: Keep parallel workers fast (~0 build RAM/disk churn) by running only lightweight static/lint/JSON checks inside `--verify-cmd` (for Swift, `scripts/swift-fast-typecheck.sh --repo "$REPO" --wt "$WT"` runs ~1–4s zero-lock syntax + warm `DerivedData` typechecks).
 - **Single-path incremental verification**: Rebase/merge finished parallel branches and run **one** incremental build per merge wave on a **single fixed path** (`main` or one reusable fixed verify slot `$WORKTREE_ROOT/<repo>-verify`).
 - **Cap default concurrent CLI workers (`<= 5`, maximize coding, never fake-queue)** (I/O-bound CLI coding/audit workers can run up to 5 concurrently on Apple Silicon while heavy builds stay strictly serialized 1-at-a-time via lock and same-repo `main` merges stay serialized via `wt-merge.sh` `flock`/`kqueue`) and link/clone large dependencies (`node_modules`, `.env*`) instead of deep-copying directories—unlinking any `node_modules` symlink before `git add`.
 
@@ -62,13 +62,12 @@ Let `SKILL_DIR` point to this skill folder and `BOARD_SCRIPTS` point to the Cosm
 
 1. **Seed `BOARD.md`**: Create `<scratch>/BOARD.md` with columns:
    `| ID | Task | Model | Worktree / Target | Status | Output / Notes |`
-2. **Launch Detached**: Write a pipeline script (`<scratch>/pipeline_<tag>.sh`) invoking `scripts/dispatch-loop.py` in parallel (`&` + `wait`) and launch detached alongside `scripts/watch_board.py`:
+2. **Launch Detached**: Write a pipeline script (`<scratch>/pipeline_<tag>.sh`) invoking `scripts/dispatch-loop.py` in parallel (`&` + `wait`; pass `--expect-file <path>` on report/artifact jobs so sibling UUID typos self-heal and missing files retry before `DONE`) and launch via `scripts/launch-detached.py` (`subprocess.Popen(..., start_new_session=True, stdin=subprocess.DEVNULL, close_fds=True)` — immune to tool-runner process-group teardown, and verifies spawned PIDs are alive):
    ```bash
-   nohup bash "$SCRATCH/pipeline_<tag>.sh" < /dev/null > "$SCRATCH/pipeline_<tag>.log" 2>&1 &
-   PIPE_PID=$!
-   nohup python3 "$SKILL_DIR/scripts/watch_board.py" "$PIPE_PID" \
+   python3 "$SKILL_DIR/scripts/launch-detached.py" \
+     --pipeline "$SCRATCH/pipeline_<tag>.sh" --pipeline-log "$SCRATCH/pipeline_<tag>.log" \
      --board "$SCRATCH/BOARD.md" --html "$OUTPUT_DIR/board.html" \
-     < /dev/null > "$SCRATCH/watch_board.log" 2>&1 &
+     --repo "$MAIN_REPO" --alert-file "$SCRATCH/sentinel_alert.json"
    ```
 3. **Zero-Reload Local Live Server (`serve_board.py`) & 4-State Manual-Archive Black Hole Flow**: Run the stdlib-only HTTP + SSE server (`http://127.0.0.1:4177` by default), which streams live state over `/events` (`/api/state`, `/api/logs`, `/api/report`, `/health`, `POST /api/archive`, `POST /api/unarchive`) and updates planets, the Gargantua Black Hole count, and the release QR beacon in place with zero page reload:
    ```bash

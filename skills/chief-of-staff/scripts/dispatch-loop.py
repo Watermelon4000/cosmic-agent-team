@@ -908,6 +908,12 @@ def build_rescue_prompt(
             "reported in `post.log` inside the worktree without running `git push` (do not run `git commit` either unless "
             "explicitly required to complete an in-progress merge/rebase), and return a concise summary."
         )
+    elif stage == "expect_file_missing":
+        stage_instructions = (
+            "The primary worker exited 0, but one or more required `--expect-file` output artifacts are missing or empty. "
+            "Inspect the workspace/logs and failure details below, write every missing expected artifact file to its exact path "
+            "(double-check every UUID/directory character; do not run `git push`), and return a concise summary."
+        )
     else:
         stage_instructions = (
             "Inspect what the previous model already modified or left behind in the workspace, diagnose and fix the root cause "
@@ -1112,6 +1118,59 @@ def run_shell(cmd: str, cwd: pathlib.Path, log_file: pathlib.Path, timeout: int 
     out = f"{prefix}{stdout}\n{stderr}"
     log_file.write_text(out, encoding="utf-8")
     return rc, out
+
+
+def _find_sibling_uuid_twin(expected_path: pathlib.Path, job_start_ts: float) -> pathlib.Path | None:
+    """Locate a unique recent sibling artifact when a worker mis-typed a parent session UUID."""
+    if len(expected_path.parts) < 4:
+        return None
+    subdir_name = expected_path.parent.name
+    grand_root = expected_path.parent.parent.parent
+    if not subdir_name or grand_root == expected_path.parent.parent or not grand_root.is_dir():
+        return None
+
+    exp_resolved = expected_path.resolve(strict=False)
+    cutoff = job_start_ts - 5.0
+    matches: list[pathlib.Path] = []
+    for cand in grand_root.glob(f"*/{subdir_name}/{expected_path.name}"):
+        try:
+            if cand.resolve(strict=False) == exp_resolved:
+                continue
+            if not cand.is_file():
+                continue
+            st = cand.stat()
+        except OSError:
+            continue
+        if st.st_size > 0 and st.st_mtime >= cutoff:
+            matches.append(cand)
+    return matches[0] if len(matches) == 1 else None
+
+
+def verify_or_recover_expected_files(
+    expected_paths: list[pathlib.Path],
+    job_start_ts: float,
+) -> tuple[list[pathlib.Path], list[str]]:
+    """Return (missing_paths, recovery_logs), copying unique recent sibling UUID-typo twins atomically."""
+    missing: list[pathlib.Path] = []
+    recovered: list[str] = []
+    for exp in expected_paths:
+        try:
+            if exp.is_file() and exp.stat().st_size > 0:
+                continue
+        except OSError:
+            pass
+        twin = _find_sibling_uuid_twin(exp, job_start_ts)
+        if twin is not None:
+            exp.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = exp.parent / f".{exp.name}.{os.getpid()}.tmp"
+            shutil.copy2(twin, tmp_path)
+            os.replace(tmp_path, exp)
+            msg = f"[expect-file] Recovered UUID-typo artifact from {twin} -> {exp}"
+            print(msg, flush=True)
+            recovered.append(msg)
+        else:
+            missing.append(exp)
+    return missing, recovered
 
 
 def parse_review_verdict(content: str) -> str:
@@ -1324,6 +1383,12 @@ def main() -> int:
         default="agy",
         help="CLI engine for optional Tier-4 --hard-blocker-model (default: agy)",
     )
+    ap.add_argument(
+        "--expect-file",
+        action="append",
+        default=[],
+        help="Expected non-empty output file path; auto-recovers sibling UUID typos or retries before DONE",
+    )
     args = ap.parse_args()
 
     board = pathlib.Path(args.board)
@@ -1331,6 +1396,11 @@ def main() -> int:
     out_dir = pathlib.Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     prompt = pathlib.Path(args.brief).read_text(encoding="utf-8")
+    expected_files = [
+        (p if p.is_absolute() else (cwd / p))
+        for p in (pathlib.Path(raw).expanduser() for raw in args.expect_file if raw.strip())
+    ]
+    job_start_ts = time.time()
 
     def board_sync(status: str, note: str, init_meta: bool = False) -> None:
         update_board(
@@ -1484,6 +1554,19 @@ def main() -> int:
                     v_log = out_dir / f"{args.job_id}_{base_suffix}_verify.log"
                     vrc, vout = run_shell(args.verify_cmd, cwd, v_log)
                     if vrc == 0:
+                        if stage == "expect_file_missing" and expected_files:
+                            miss_after, _ = verify_or_recover_expected_files(expected_files, job_start_ts)
+                            if miss_after:
+                                curr_tail = "Missing expected file(s) after rescue: " + ", ".join(str(p) for p in miss_after)
+                                rescue_history.append(
+                                    {
+                                        "round": round_tag,
+                                        "engine_model": f"{fb_engine}/{fb_model}",
+                                        "outcome": "expect_file still missing",
+                                        "tail": curr_tail,
+                                    }
+                                )
+                                continue
                         sid = rescue_sid or sid
                         rescued_note = f"Rescued by {fb_engine}/{fb_model}"
                         last_rescue_meta = {
@@ -1503,6 +1586,19 @@ def main() -> int:
                         }
                     )
                     continue
+                if stage == "expect_file_missing" and expected_files:
+                    miss_after, _ = verify_or_recover_expected_files(expected_files, job_start_ts)
+                    if miss_after:
+                        curr_tail = "Missing expected file(s) after rescue: " + ", ".join(str(p) for p in miss_after)
+                        rescue_history.append(
+                            {
+                                "round": round_tag,
+                                "engine_model": f"{fb_engine}/{fb_model}",
+                                "outcome": "expect_file still missing",
+                                "tail": curr_tail,
+                            }
+                        )
+                        continue
                 sid = rescue_sid or sid
                 rescued_note = f"Rescued by {fb_engine}/{fb_model}"
                 last_rescue_meta = {
@@ -1615,6 +1711,12 @@ def main() -> int:
                 vrc, vout = run_shell(args.verify_cmd, cwd, v_log)
                 if vrc != 0:
                     return False, f"{tier_status} verify failed rc={vrc} (see {v_log.name})", tail_text(vout, 80)
+
+            if expected_files:
+                miss_esc, _ = verify_or_recover_expected_files(expected_files, job_start_ts)
+                if miss_esc:
+                    miss_list = ", ".join(str(p) for p in miss_esc)
+                    return False, f"{tier_status} missing expected artifact(s): {miss_list}", c_tail
 
             if args.post_cmd:
                 board_sync("FINALIZING", f"Retrying post-cmd after {tier_status}")
@@ -1804,6 +1906,57 @@ def main() -> int:
                 return 2
             if not verify_loop(f"r{r_round + 1}", allow_rescue=False):
                 return 2
+
+    if expected_files:
+        missing_files, rec_logs = verify_or_recover_expected_files(expected_files, job_start_ts)
+        if rec_logs and not rescued_note:
+            rescued_note = f"Recovered {len(rec_logs)} UUID-typo artifact(s)"
+        if missing_files:
+            fix_rounds = max(0, args.max_verify_fixes)
+            for f_attempt in range(fix_rounds):
+                miss_str = "\n".join(f"- {p}" for p in missing_files)
+                board_sync(
+                    f"FIXING_ARTIFACT({f_attempt + 1}/{fix_rounds})",
+                    f"Missing expected artifact(s): {', '.join(p.name for p in missing_files)}",
+                )
+                fix_prompt = (
+                    "Your previous turn exited 0, but required `--expect-file` artifact(s) are missing or empty:\n"
+                    f"{miss_str}\n\n"
+                    "Write every missing file to the exact path above (double-check every UUID/folder character; "
+                    "do not commit or push) and return a concise summary."
+                )
+                frc, sid, _, _freason, ftail = run_worker_with_timeout_resume(
+                    args, fix_prompt, f"efix{f_attempt}", sid
+                )
+                missing_files, rec_logs2 = verify_or_recover_expected_files(expected_files, job_start_ts)
+                if rec_logs2 and not rescued_note:
+                    rescued_note = f"Recovered {len(rec_logs2)} UUID-typo artifact(s)"
+                if not missing_files:
+                    break
+                if frc != 0:
+                    break
+
+        if missing_files:
+            miss_tail = "Missing required expected artifact(s):\n" + "\n".join(f"- {p}" for p in missing_files)
+            ok_rescue, sid, rescue_detail = attempt_cross_model_rescue(
+                stage="expect_file_missing",
+                failure_tail=miss_tail,
+                primary_summary=f"Missing expected artifact(s): {', '.join(p.name for p in missing_files)}",
+            )
+            if ok_rescue:
+                missing_files, rec_logs3 = verify_or_recover_expected_files(expected_files, job_start_ts)
+                if rec_logs3 and not rescued_note:
+                    rescued_note = f"Recovered {len(rec_logs3)} UUID-typo artifact(s)"
+            if missing_files:
+                ok_esc, esc_detail = attempt_chief_escalation(
+                    "expect_file_missing",
+                    miss_tail,
+                    rescue_detail if not ok_rescue else miss_tail,
+                )
+                if ok_esc:
+                    return 0
+                board_sync("BLOCKED_NEEDS_HUMAN", esc_detail)
+                return 1
 
     rescue_prefix = f"{rescued_note} · " if rescued_note else ""
     if args.post_cmd:
